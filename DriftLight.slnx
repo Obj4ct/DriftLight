@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DriftLight.Daemon/DriftLight.Daemon.csproj" />
+    <Project Path="src/DriftLight/DriftLight.csproj" />
+  </Folder>
+</Solution>

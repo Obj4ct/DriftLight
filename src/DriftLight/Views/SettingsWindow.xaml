@@ -1,0 +1,248 @@
+<Window x:Class="DriftLight.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="浮光 (DriftLight) 设置"
+        Width="510"
+        Height="640"
+        MinWidth="450"
+        MinHeight="500"
+        WindowStartupLocation="CenterScreen"
+        Background="#121318"
+        Foreground="#F0FFFFFF"
+        FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        ResizeMode="CanResizeWithGrip">
+    <Window.Resources>
+        <Style x:Key="SectionTitle" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="#1DB954"/>
+            <Setter Property="Margin" Value="4,16,0,8"/>
+        </Style>
+
+        <Style x:Key="CardBorder" TargetType="Border">
+            <Setter Property="Background" Value="#1B1D25"/>
+            <Setter Property="BorderBrush" Value="#18FFFFFF"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="16,12"/>
+        </Style>
+
+        <Style x:Key="RowLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+
+        <Style x:Key="ValueLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="#99FFFFFF"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="HorizontalAlignment" Value="Right"/>
+            <Setter Property="Width" Value="64"/>
+            <Setter Property="TextAlignment" Value="Right"/>
+        </Style>
+
+        <Style TargetType="CheckBox">
+            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Margin" Value="0,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+        </Style>
+
+        <Style TargetType="Slider">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Margin" Value="12,0,8,0"/>
+        </Style>
+
+        <Style x:Key="FlatBtn" TargetType="Button">
+            <Setter Property="Background" Value="#252834"/>
+            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="12,6"/>
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#34394A"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" Padding="20,6,20,18">
+            <StackPanel>
+                <!-- Header -->
+                <TextBlock Text="浮光 · DriftLight 设置" FontSize="20" FontWeight="Bold" Foreground="#FFFFFFFF" Margin="2,10,0,2"/>
+                <TextBlock Text="所有调整实时生效 · 关闭窗口自动释放内存" FontSize="12" Foreground="#7AFFFFFF" Margin="2,0,0,6"/>
+
+                <!-- Dynamic Island -->
+                <TextBlock Text="灵动词岛" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <CheckBox x:Name="ChkIslandEnabled" Content="启用灵动词岛" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkIslandTopDrop" Content="屏幕顶部雨滴融合模式（贴顶液态刘海）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkIslandHideOnHover" Content="鼠标悬浮时自动隐藏并穿透（仿 Lyricify）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkIslandHideWhenPaused" Content="暂停播放时自动隐藏灵动词岛" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkIslandShowArt" Content="显示专辑封面小图" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkIslandLocked" Content="锁定灵动词岛位置（取消勾选后可拖动）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+
+                        <Grid Margin="0,8,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="整体大小缩放" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldIslandScale" Grid.Column="1" Minimum="0.7" Maximum="1.8" SmallChange="0.05" LargeChange="0.1" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValIslandScale" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="最大宽度" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldIslandWidth" Grid.Column="1" Minimum="220" Maximum="860" SmallChange="10" LargeChange="40" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValIslandWidth" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="字体大小" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldIslandFont" Grid.Column="1" Minimum="10" Maximum="24" SmallChange="0.5" LargeChange="2" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValIslandFont" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="背景不透明度" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldIslandOpacity" Grid.Column="1" Minimum="0.25" Maximum="1.0" SmallChange="0.05" LargeChange="0.1" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValIslandOpacity" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="顶部边距" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldIslandTop" Grid.Column="1" Minimum="0" Maximum="80" SmallChange="1" LargeChange="5" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValIslandTop" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Fullscreen Lyrics -->
+                <TextBlock Text="全屏歌词" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <CheckBox x:Name="ChkFullscreenAlbum" Content="显示左侧专辑封面与播放控制（关闭则纯文字居中）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+
+                        <Grid Margin="0,8,0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="歌词字号" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldFsFont" Grid.Column="1" Minimum="16" Maximum="44" SmallChange="1" LargeChange="2" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValFsFont" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="背景模糊强度" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldFsBlur" Grid.Column="1" Minimum="15" Maximum="140" SmallChange="5" LargeChange="15" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValFsBlur" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="背景封面亮度" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldFsOpacity" Grid.Column="1" Minimum="0.15" Maximum="0.85" SmallChange="0.05" LargeChange="0.1" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValFsOpacity" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- General & Behavior -->
+                <TextBlock Text="通用与监听" Style="{StaticResource SectionTitle}"/>
+                <Border Style="{StaticResource CardBorder}">
+                    <StackPanel>
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="歌词来源" Style="{StaticResource RowLabel}"/>
+                            <ComboBox x:Name="CmbLyricsSource"
+                                      Grid.Column="1"
+                                      Height="30"
+                                      FontSize="13"
+                                      VerticalContentAlignment="Center"
+                                      SelectionChanged="OnComboChanged">
+                                <ComboBoxItem Content="自动 (QQ音乐 → 网易云 → LRCLIB)" Tag="Auto"/>
+                                <ComboBoxItem Content="QQ 音乐" Tag="QQMusic"/>
+                                <ComboBoxItem Content="网易云音乐" Tag="NetEase"/>
+                                <ComboBoxItem Content="LRCLIB" Tag="LRCLIB"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <CheckBox x:Name="ChkTranslation" Content="显示双语翻译" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkAutoStart" Content="开机自动启动播放器守护进程" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
+                        <CheckBox x:Name="ChkAutoExit" Content="关闭播放器（Spotify/QQ音乐/网易云）时自动退出" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Footer -->
+        <Border Grid.Row="1" Background="#161820" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="20,12">
+            <Grid>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                    <Button Content="恢复默认设置" Style="{StaticResource FlatBtn}" Margin="0,0,8,0" Click="ResetDefaults_Click"/>
+                    <Button x:Name="ClearCacheBtn" Content="清空歌词缓存" Style="{StaticResource FlatBtn}" Click="ClearCache_Click"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Content="打开全屏歌词" Style="{StaticResource FlatBtn}" Margin="0,0,10,0" Click="OpenFullscreen_Click"/>
+                    <Button Content="完成" Style="{StaticResource FlatBtn}" Background="#1DB954" Foreground="#FF0A0B0E" FontWeight="SemiBold" Width="76" Click="Close_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,240 @@
+<Window x:Class="DriftLight.Views.FullscreenLyricsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        WindowStyle="None"
+        WindowState="Maximized"
+        ResizeMode="NoResize"
+        Background="#0B0C10"
+        ShowInTaskbar="True"
+        Title="浮光 (DriftLight)"
+        KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="FsControlBtn" TargetType="Button">
+            <Setter Property="Background" Value="#16FFFFFF"/>
+            <Setter Property="Foreground" Value="#F0FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="44"/>
+            <Setter Property="Height" Value="44"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="22">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#30FFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FsOffsetBtn" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="7,4"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2CFFFFFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="FsCloseBtn" TargetType="Button">
+            <Setter Property="Background" Value="#18FFFFFF"/>
+            <Setter Property="Foreground" Value="#CCFFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="18">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#38FFFFFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid ClipToBounds="True">
+        <!-- Blurred Ambient Cover Background -->
+        <Image x:Name="BgImage"
+               Stretch="UniformToFill"
+               Opacity="0.48"
+               RenderTransformOrigin="0.5,0.5">
+            <Image.RenderTransform>
+                <ScaleTransform ScaleX="1.25" ScaleY="1.25"/>
+            </Image.RenderTransform>
+            <Image.Effect>
+                <BlurEffect x:Name="BgBlurEffect" Radius="95" KernelType="Gaussian"/>
+            </Image.Effect>
+        </Image>
+
+        <!-- Dark Vignette Overlay -->
+        <Rectangle>
+            <Rectangle.Fill>
+                <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
+                    <GradientStop Color="#9908090D" Offset="0"/>
+                    <GradientStop Color="#C408090D" Offset="1"/>
+                </LinearGradientBrush>
+            </Rectangle.Fill>
+        </Rectangle>
+
+        <!-- Main Layout -->
+        <Grid Margin="72,56">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="LeftColumn" Width="42*"/>
+                <ColumnDefinition Width="58*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: Album Art + Track Info + Minimal Controls -->
+            <StackPanel x:Name="AlbumPanel"
+                        Grid.Column="0"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Center"
+                        MaxWidth="380">
+                <Border Width="330" Height="330"
+                        CornerRadius="18"
+                        Background="#18FFFFFF"
+                        ClipToBounds="True">
+                    <Border.Effect>
+                        <DropShadowEffect Color="#CC000000" BlurRadius="36" ShadowDepth="10" Opacity="0.75"/>
+                    </Border.Effect>
+                    <Grid>
+                        <TextBlock x:Name="FallbackArt"
+                                   Text="♪"
+                                   FontSize="96"
+                                   Foreground="#38FFFFFF"
+                                   HorizontalAlignment="Center"
+                                   VerticalAlignment="Center"/>
+                        <Image x:Name="AlbumArt"
+                               Stretch="UniformToFill"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                    </Grid>
+                </Border>
+
+                <TextBlock x:Name="TitleText"
+                           Text="未播放"
+                           Foreground="#FFFFFFFF"
+                           FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
+                           FontSize="26"
+                           FontWeight="Bold"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,28,0,0"/>
+
+                <TextBlock x:Name="ArtistText"
+                           Text="等待 Spotify..."
+                           Foreground="#B0FFFFFF"
+                           FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+                           FontSize="16"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,6,0,0"/>
+
+                <!-- Progress Bar -->
+                <Grid Margin="0,24,0,0" Cursor="Hand" MouseLeftButtonDown="ProgressBar_MouseLeftButtonDown">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <Border x:Name="ProgressTrack"
+                            Grid.Row="0"
+                            Height="5"
+                            CornerRadius="2.5"
+                            Background="#28FFFFFF"
+                            ClipToBounds="True">
+                        <Border x:Name="ProgressFill"
+                                HorizontalAlignment="Left"
+                                Width="0"
+                                CornerRadius="2.5"
+                                Background="#E6FFFFFF"/>
+                    </Border>
+                    <Grid Grid.Row="1" Margin="0,6,0,0">
+                        <TextBlock x:Name="ElapsedText" Text="0:00" Foreground="#80FFFFFF" FontSize="11.5" HorizontalAlignment="Left"/>
+                        <TextBlock x:Name="DurationText" Text="0:00" Foreground="#80FFFFFF" FontSize="11.5" HorizontalAlignment="Right"/>
+                    </Grid>
+                </Grid>
+
+                <!-- Playback Controls -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,22,0,0">
+                    <Button Content="⏮" Style="{StaticResource FsControlBtn}" Click="Prev_Click" Margin="0,0,18,0"/>
+                    <Button x:Name="PlayPauseBtn" Content="⏸" Width="54" Height="54" FontSize="20" Style="{StaticResource FsControlBtn}" Click="PlayPause_Click"/>
+                    <Button Content="⏭" Style="{StaticResource FsControlBtn}" Click="Next_Click" Margin="18,0,0,0"/>
+                </StackPanel>
+            </StackPanel>
+
+            <!-- Right: Scrolling Lyrics -->
+            <ScrollViewer x:Name="LyricsScroll"
+                          Grid.Column="1"
+                          VerticalScrollBarVisibility="Hidden"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Margin="48,0,12,0"
+                          PanningMode="VerticalOnly"
+                          SizeChanged="LyricsScroll_SizeChanged">
+                <StackPanel x:Name="LyricsPanel" Margin="0,360,0,360"/>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- Top-Right Toolbar: Per-Track Offset + Close -->
+        <StackPanel Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    VerticalAlignment="Top"
+                    Margin="0,24,28,0">
+            <Border Background="#18FFFFFF"
+                    CornerRadius="18"
+                    Padding="8,0"
+                    Height="36"
+                    Margin="0,0,12,0"
+                    Opacity="0.65">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Style.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Opacity" Value="1.0"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="偏移" Foreground="#99FFFFFF" FontSize="11.5" VerticalAlignment="Center" Margin="4,0,4,0"/>
+                    <Button Content="-0.5s" Style="{StaticResource FsOffsetBtn}" ToolTip="提前 0.5 秒" Click="OffsetMinus500_Click"/>
+                    <Button Content="-0.1s" Style="{StaticResource FsOffsetBtn}" ToolTip="提前 0.1 秒" Click="OffsetMinus100_Click"/>
+                    <Button x:Name="OffsetValueBtn" Content="0ms" Style="{StaticResource FsOffsetBtn}" FontWeight="SemiBold" Foreground="#FFFFFFFF" MinWidth="48" ToolTip="点击重置为 0ms" Click="OffsetReset_Click"/>
+                    <Button Content="+0.1s" Style="{StaticResource FsOffsetBtn}" ToolTip="延后 0.1 秒" Click="OffsetPlus100_Click"/>
+                    <Button Content="+0.5s" Style="{StaticResource FsOffsetBtn}" ToolTip="延后 0.5 秒" Click="OffsetPlus500_Click"/>
+                </StackPanel>
+            </Border>
+
+            <Button Content="✕"
+                    Style="{StaticResource FsCloseBtn}"
+                    ToolTip="退出全屏 (Esc)"
+                    Click="Close_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>
