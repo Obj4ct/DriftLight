@@ -219,6 +219,7 @@ public partial class DynamicIslandWindow : Window
         }
 
         RepositionCentered();
+        ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
     }
@@ -668,8 +669,42 @@ public partial class DynamicIslandWindow : Window
 
     private void RefreshAllSplitSlots()
     {
-        foreach (var slot in _splitSlots)
+        int maxSlots = Math.Clamp(_settings.MaxSplitNotifications, 1, 5);
+        while (_splitSlots.Count > maxSlots)
         {
+            var victim = _splitSlots[0];
+            victim.DismissTimer.Stop();
+            victim.PeekTimer?.Stop();
+            _splitSlots.RemoveAt(0);
+            LeftSplitHost.Children.Remove(victim.OuterContainer);
+            RightSplitHost.Children.Remove(victim.OuterContainer);
+        }
+
+        string side = _settings.NotificationSide ?? "Right";
+        bool isPeekMode = string.Equals(_settings.NotificationSplitStyle, "PeekThenBubble", StringComparison.OrdinalIgnoreCase);
+
+        LeftSplitHost.Children.Clear();
+        RightSplitHost.Children.Clear();
+
+        for (int i = 0; i < _splitSlots.Count; i++)
+        {
+            var slot = _splitSlots[i];
+            bool onLeft = side.Equals("Left", StringComparison.OrdinalIgnoreCase)
+                ? true
+                : (side.Equals("Both", StringComparison.OrdinalIgnoreCase) ? (i % 2 == 1) : false);
+            slot.IsLeftSide = onLeft;
+
+            if (onLeft)
+                LeftSplitHost.Children.Insert(0, slot.OuterContainer);
+            else
+                RightSplitHost.Children.Add(slot.OuterContainer);
+
+            if (!isPeekMode)
+            {
+                slot.PeekTimer?.Stop();
+                slot.IsPeeking = false;
+            }
+
             slot.RootBorder.Background = _currentBgBrush;
             RenderSplitSlot(slot);
             RestartSlotDismissTimer(slot);
@@ -697,7 +732,9 @@ public partial class DynamicIslandWindow : Window
         slot.RootBorder.BorderBrush = dropMode ? System.Windows.Media.Brushes.Transparent : _currentBorderBrush;
         slot.RootBorder.BorderThickness = dropMode ? new Thickness(0) : new Thickness(1);
 
-        if (slot.IsHovered)
+        bool expanded = slot.IsHovered ||
+                        string.Equals(_settings.NotificationStyle, "Card", StringComparison.OrdinalIgnoreCase);
+        if (expanded)
         {
             // Expanded interactive card in-place
             slot.RootBorder.Width = double.NaN;

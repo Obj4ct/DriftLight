@@ -194,6 +194,16 @@ public partial class SettingsWindow : Window
         return fallback;
     }
 
+    private void NavTab_Checked(object sender, RoutedEventArgs e)
+    {
+        if (PageNotifications is null) return;
+        PageNotifications.Visibility = ReferenceEquals(sender, NavNotifications) ? Visibility.Visible : Visibility.Collapsed;
+        PageAppearance.Visibility = ReferenceEquals(sender, NavAppearance) ? Visibility.Visible : Visibility.Collapsed;
+        PageLyrics.Visibility = ReferenceEquals(sender, NavLyrics) ? Visibility.Visible : Visibility.Collapsed;
+        PageFullscreen.Visibility = ReferenceEquals(sender, NavFullscreen) ? Visibility.Visible : Visibility.Collapsed;
+        PageGeneral.Visibility = ReferenceEquals(sender, NavGeneral) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     private void OnSettingChanged(object sender, RoutedEventArgs e) => CommitChanges(sender);
 
     private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => CommitChanges(sender);
