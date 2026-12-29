@@ -9,10 +9,20 @@ public sealed class AppSettings
     // General
     public bool ShowDynamicIsland { get; set; } = true;
     public bool ShowFullscreenLyrics { get; set; } = false;
+    public bool EnableLyrics { get; set; } = true;
+    public bool EnableNotifications { get; set; } = true;
     public bool ShowTranslation { get; set; } = true;
     public string LyricsSource { get; set; } = "Auto"; // Auto, QQMusic, NetEase, LRCLIB
     public Dictionary<string, int> TrackOffsets { get; set; } = new();
-    public bool AutoExitWhenSpotifyCloses { get; set; } = true;
+    public bool AutoExitWhenSpotifyCloses { get; set; } = false;
+
+    // Notifications (Dynamic Island)
+    public string NotificationStyle { get; set; } = "Card"; // Card, Compact
+    public double NotificationDurationSeconds { get; set; } = 4.5;
+    public bool NotificationQueueMode { get; set; } = true;
+    public bool NotificationClickToOpen { get; set; } = true;
+    public bool NotificationPauseOnHover { get; set; } = true;
+    public bool SuppressSystemNotifBanners { get; set; } = false;
 
     public int GetTrackOffsetMs(string? cacheKey)
     {

@@ -10,6 +10,8 @@ public partial class SettingsWindow : Window
 
     public event Action? SettingsUpdated;
     public event Action? FullscreenRequested;
+    public event Action? PreviewNotificationRequested;
+    public event Action? NotificationPermissionRequested;
 
     public SettingsWindow(AppSettings settings)
     {
@@ -18,13 +20,31 @@ public partial class SettingsWindow : Window
         LoadValues();
     }
 
+    public void UpdateNotificationStatus(string statusText, bool isListening)
+    {
+        TxtNotifStatus.Text = statusText;
+        TxtNotifStatus.Foreground = isListening
+            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1D, 0xB9, 0x54))
+            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xA8, 0x38));
+    }
+
     public void LoadValues()
     {
         _loading = true;
         try
         {
+            // Notifications
+            ChkNotifEnabled.IsChecked = _settings.EnableNotifications;
+            SelectComboTag(CmbNotifStyle, _settings.NotificationStyle);
+            SldNotifDuration.Value = Math.Clamp(_settings.NotificationDurationSeconds, SldNotifDuration.Minimum, SldNotifDuration.Maximum);
+            ChkNotifQueue.IsChecked = _settings.NotificationQueueMode;
+            ChkNotifClickOpen.IsChecked = _settings.NotificationClickToOpen;
+            ChkNotifPauseHover.IsChecked = _settings.NotificationPauseOnHover;
+            ChkSuppressBanners.IsChecked = _settings.SuppressSystemNotifBanners;
+
             // Dynamic Island
             ChkIslandEnabled.IsChecked = _settings.ShowDynamicIsland;
+            ChkLyricsEnabled.IsChecked = _settings.EnableLyrics;
             ChkIslandTopDrop.IsChecked = _settings.IslandTopDropMode;
             ChkIslandHideOnHover.IsChecked = _settings.IslandHideOnHover;
             ChkIslandHideWhenPaused.IsChecked = _settings.IslandHideWhenPaused;
@@ -58,6 +78,8 @@ public partial class SettingsWindow : Window
 
     private void UpdateValueLabels()
     {
+        ValNotifDuration.Text = $"{SldNotifDuration.Value:0.0} 秒";
+
         ValIslandScale.Text = $"{SldIslandScale.Value:0.00}x";
         ValIslandWidth.Text = $"{Math.Round(SldIslandWidth.Value):0} px";
         ValIslandFont.Text = $"{SldIslandFont.Value:0.0} pt";
@@ -73,7 +95,16 @@ public partial class SettingsWindow : Window
     {
         if (_loading || !IsInitialized) return;
 
+        _settings.EnableNotifications = ChkNotifEnabled.IsChecked == true;
+        _settings.NotificationStyle = GetSelectedComboTag(CmbNotifStyle, "Card");
+        _settings.NotificationDurationSeconds = Math.Round(SldNotifDuration.Value, 1);
+        _settings.NotificationQueueMode = ChkNotifQueue.IsChecked == true;
+        _settings.NotificationClickToOpen = ChkNotifClickOpen.IsChecked == true;
+        _settings.NotificationPauseOnHover = ChkNotifPauseHover.IsChecked == true;
+        _settings.SuppressSystemNotifBanners = ChkSuppressBanners.IsChecked == true;
+
         _settings.ShowDynamicIsland = ChkIslandEnabled.IsChecked == true;
+        _settings.EnableLyrics = ChkLyricsEnabled.IsChecked == true;
         _settings.IslandTopDropMode = ChkIslandTopDrop.IsChecked == true;
         _settings.IslandHideOnHover = ChkIslandHideOnHover.IsChecked == true;
         _settings.IslandHideWhenPaused = ChkIslandHideWhenPaused.IsChecked == true;
@@ -98,28 +129,32 @@ public partial class SettingsWindow : Window
         SettingsUpdated?.Invoke();
     }
 
-    private void SelectLyricsSource(string source)
+    private void SelectLyricsSource(string source) => SelectComboTag(CmbLyricsSource, source);
+
+    private string GetSelectedLyricsSource() => GetSelectedComboTag(CmbLyricsSource, "Auto");
+
+    private static void SelectComboTag(System.Windows.Controls.ComboBox combo, string tag)
     {
-        for (int i = 0; i < CmbLyricsSource.Items.Count; i++)
+        for (int i = 0; i < combo.Items.Count; i++)
         {
-            if (CmbLyricsSource.Items[i] is System.Windows.Controls.ComboBoxItem item &&
-                string.Equals(item.Tag?.ToString(), source, StringComparison.OrdinalIgnoreCase))
+            if (combo.Items[i] is System.Windows.Controls.ComboBoxItem item &&
+                string.Equals(item.Tag?.ToString(), tag, StringComparison.OrdinalIgnoreCase))
             {
-                CmbLyricsSource.SelectedIndex = i;
+                combo.SelectedIndex = i;
                 return;
             }
         }
-        CmbLyricsSource.SelectedIndex = 0;
+        combo.SelectedIndex = 0;
     }
 
-    private string GetSelectedLyricsSource()
+    private static string GetSelectedComboTag(System.Windows.Controls.ComboBox combo, string fallback)
     {
-        if (CmbLyricsSource.SelectedItem is System.Windows.Controls.ComboBoxItem item &&
+        if (combo.SelectedItem is System.Windows.Controls.ComboBoxItem item &&
             item.Tag is string tag)
         {
             return tag;
         }
-        return "Auto";
+        return fallback;
     }
 
     private void OnSettingChanged(object sender, RoutedEventArgs e) => CommitChanges();
@@ -139,9 +174,18 @@ public partial class SettingsWindow : Window
     {
         var defaults = new AppSettings();
         _settings.ShowDynamicIsland = defaults.ShowDynamicIsland;
+        _settings.EnableLyrics = defaults.EnableLyrics;
+        _settings.EnableNotifications = defaults.EnableNotifications;
         _settings.ShowTranslation = defaults.ShowTranslation;
         _settings.LyricsSource = defaults.LyricsSource;
         _settings.AutoExitWhenSpotifyCloses = defaults.AutoExitWhenSpotifyCloses;
+
+        _settings.NotificationStyle = defaults.NotificationStyle;
+        _settings.NotificationDurationSeconds = defaults.NotificationDurationSeconds;
+        _settings.NotificationQueueMode = defaults.NotificationQueueMode;
+        _settings.NotificationClickToOpen = defaults.NotificationClickToOpen;
+        _settings.NotificationPauseOnHover = defaults.NotificationPauseOnHover;
+        _settings.SuppressSystemNotifBanners = defaults.SuppressSystemNotifBanners;
 
         _settings.IslandLocked = defaults.IslandLocked;
         _settings.IslandTopDropMode = defaults.IslandTopDropMode;
@@ -169,6 +213,10 @@ public partial class SettingsWindow : Window
         DriftLight.Services.LyricsProvider.ClearCache();
         ClearCacheBtn.Content = "已清空缓存";
     }
+
+    private void PreviewNotification_Click(object sender, RoutedEventArgs e) => PreviewNotificationRequested?.Invoke();
+
+    private void NotifPermission_Click(object sender, RoutedEventArgs e) => NotificationPermissionRequested?.Invoke();
 
     private void OpenFullscreen_Click(object sender, RoutedEventArgs e) => FullscreenRequested?.Invoke();
 

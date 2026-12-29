@@ -1,8 +1,8 @@
 using System.Diagnostics;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 using System.Windows.Forms;
 using Microsoft.Win32;
 
@@ -18,9 +18,6 @@ internal static class Program
     [DllImport("kernel32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetProcessWorkingSetSize(IntPtr hProcess, IntPtr min, IntPtr max);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool DestroyIcon(IntPtr hIcon);
 
     [STAThread]
     private static void Main()
@@ -56,8 +53,8 @@ internal static class Program
 
             _trayIcon = new NotifyIcon
             {
-                Icon = CreateStandbyIcon(),
-                Text = "浮光 (DriftLight) 守护中 (等待 Spotify 启动)",
+                Icon = LoadProjectIcon(),
+                Text = "浮光 (DriftLight) 守护中",
                 ContextMenuStrip = menu,
                 Visible = true
             };
@@ -81,15 +78,16 @@ internal static class Program
 
         private void CheckSpotifyState()
         {
-            bool spotifyRunning = IsProcessRunning("Spotify");
+            bool keepAlwaysRunning = ShouldKeepMainAppAlwaysRunning();
+            bool playerRunning = IsProcessRunning("Spotify") || IsProcessRunning("QQMusic") || IsProcessRunning("cloudmusic");
             bool lyricsRunning = IsLyricsRunning();
 
-            if (spotifyRunning)
+            if (keepAlwaysRunning || playerRunning)
             {
                 _spotifyMissingTicks = 0;
                 if (!lyricsRunning)
                 {
-                    LaunchLyricsApp(fromDaemon: true);
+                    LaunchLyricsApp(fromDaemon: !keepAlwaysRunning);
                 }
 
                 // Hide daemon tray icon while DriftLight main tray icon is active
@@ -115,6 +113,28 @@ internal static class Program
                         TrimMemory();
                     }
                 }
+            }
+        }
+
+        private static bool ShouldKeepMainAppAlwaysRunning()
+        {
+            try
+            {
+                var path = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                    "DriftLight", "settings.json");
+                if (!File.Exists(path)) return true;
+
+                using var doc = JsonDocument.Parse(File.ReadAllText(path));
+                bool autoExit = doc.RootElement.TryGetProperty("AutoExitWhenSpotifyCloses", out var ae) &&
+                                ae.ValueKind == JsonValueKind.True;
+                bool enableNotif = !doc.RootElement.TryGetProperty("EnableNotifications", out var en) ||
+                                   en.ValueKind != JsonValueKind.False;
+                return enableNotif || !autoExit;
+            }
+            catch
+            {
+                return true;
             }
         }
 
@@ -270,35 +290,19 @@ internal static class Program
             catch { }
         }
 
-        private static Icon CreateStandbyIcon()
+        private static Icon LoadProjectIcon()
         {
-            using var bmp = new Bitmap(32, 32);
-            using var g = Graphics.FromImage(bmp);
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.Clear(Color.Transparent);
-
-            using (var bgBrush = new SolidBrush(Color.FromArgb(0x5A, 0x62, 0x6E)))
+            if (!string.IsNullOrEmpty(Environment.ProcessPath))
             {
-                g.FillEllipse(bgBrush, 2, 2, 28, 28);
+                try
+                {
+                    var associated = Icon.ExtractAssociatedIcon(Environment.ProcessPath);
+                    if (associated is not null) return associated;
+                }
+                catch { }
             }
 
-            using (var pen = new Pen(Color.White, 2.4f) { StartCap = LineCap.Round, EndCap = LineCap.Round })
-            using (var brush = new SolidBrush(Color.White))
-            {
-                g.DrawLine(pen, 16, 8, 16, 20);
-                g.DrawLine(pen, 16, 9, 23, 7.5f);
-                g.FillEllipse(brush, 10.5f, 18, 6.8f, 5.2f);
-            }
-
-            IntPtr hIcon = bmp.GetHicon();
-            try
-            {
-                return (Icon)Icon.FromHandle(hIcon).Clone();
-            }
-            finally
-            {
-                DestroyIcon(hIcon);
-            }
+            return (Icon)SystemIcons.Application.Clone();
         }
     }
 }

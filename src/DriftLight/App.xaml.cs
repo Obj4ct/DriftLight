@@ -19,6 +19,7 @@ public partial class App : System.Windows.Application
 
     private AppSettings _settings = new();
     private SmtcService? _smtc;
+    private NotificationService? _notificationService;
     private LyricsProvider? _lyricsProvider;
     private CancellationTokenSource? _lyricsFetchCts;
 
@@ -28,6 +29,8 @@ public partial class App : System.Windows.Application
 
     private NotifyIcon? _trayIcon;
     private ToolStripMenuItem? _menuIsland;
+    private ToolStripMenuItem? _menuNotifications;
+    private ToolStripMenuItem? _menuLyrics;
     private ToolStripMenuItem? _menuFullscreen;
     private ToolStripMenuItem? _menuTranslation;
     private ToolStripMenuItem? _menuLockIsland;
@@ -86,8 +89,16 @@ public partial class App : System.Windows.Application
         _smtc.PlaybackStateChanged += OnPlaybackStateChanged;
         _smtc.PositionChanged += OnPositionChanged;
 
+        _notificationService = new NotificationService();
+        _notificationService.NotificationReceived += OnNotificationReceived;
+        _notificationService.StatusChanged += OnNotificationStatusChanged;
+
         ApplyWindowStates();
         await _smtc.InitializeAsync();
+        if (_settings.EnableNotifications)
+        {
+            await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
+        }
 
         _spotifyWatchTimer = new DispatcherTimer
         {
@@ -118,6 +129,7 @@ public partial class App : System.Windows.Application
 
     private void SpotifyWatchTimer_Tick(object? sender, EventArgs e)
     {
+        if (_settings.EnableNotifications) return;
         if (!_settings.AutoExitWhenSpotifyCloses && !_launchedFromDaemon) return;
 
         bool spotifyRunning = IsSpotifyRunning();
@@ -152,11 +164,13 @@ public partial class App : System.Windows.Application
     {
         var menu = new ContextMenuStrip();
 
-        _menuIsland = new ToolStripMenuItem("灵动词岛", null, (_, _) => ToggleIsland()) { Checked = _settings.ShowDynamicIsland };
+        _menuIsland = new ToolStripMenuItem("灵动岛", null, (_, _) => ToggleIsland()) { Checked = _settings.ShowDynamicIsland };
+        _menuNotifications = new ToolStripMenuItem("全局通知灵动岛", null, (_, _) => ToggleNotifications()) { Checked = _settings.EnableNotifications };
+        _menuLyrics = new ToolStripMenuItem("音乐歌词显示", null, (_, _) => ToggleLyrics()) { Checked = _settings.EnableLyrics };
         _menuFullscreen = new ToolStripMenuItem("全屏歌词", null, (_, _) => ToggleFullscreen()) { Checked = _settings.ShowFullscreenLyrics };
 
         _menuTranslation = new ToolStripMenuItem("显示双语翻译", null, (_, _) => ToggleTranslation()) { Checked = _settings.ShowTranslation };
-        _menuLockIsland = new ToolStripMenuItem("锁定灵动词岛位置", null, (_, _) => ToggleIslandLock()) { Checked = _settings.IslandLocked };
+        _menuLockIsland = new ToolStripMenuItem("锁定灵动岛位置 (Ctrl+拖动)", null, (_, _) => ToggleIslandLock()) { Checked = _settings.IslandLocked };
 
         _menuOffsetLabel = new ToolStripMenuItem(FormatOffsetLabel());
         _menuOffsetLabel.DropDownItems.Add("提前 1.0 秒 (-1000ms)", null, (_, _) => AdjustOffset(-1000));
@@ -191,6 +205,9 @@ public partial class App : System.Windows.Application
         };
 
         menu.Items.Add(_menuIsland);
+        menu.Items.Add(_menuNotifications);
+        menu.Items.Add(_menuLyrics);
+        menu.Items.Add("预览通知效果", null, (_, _) => Dispatcher.BeginInvoke(TriggerPreviewNotification));
         menu.Items.Add(_menuFullscreen);
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(sourceMenu);
@@ -206,8 +223,8 @@ public partial class App : System.Windows.Application
 
         _trayIcon = new NotifyIcon
         {
-            Icon = TrayIconFactory.CreateMusicNoteIcon(active: true),
-            Text = "浮光 (DriftLight) — Spotify / QQ音乐 / 网易云",
+            Icon = TrayIconFactory.CreateAppIcon(),
+            Text = "浮光 (DriftLight) — 灵动岛通知 & 歌词",
             ContextMenuStrip = menu,
             Visible = true
         };
@@ -224,8 +241,10 @@ public partial class App : System.Windows.Application
         else
         {
             CloseFullscreenWindow();
-            if (_settings.ShowDynamicIsland) EnsureIslandWindow();
-            else CloseIslandWindow();
+            if (_settings.ShowDynamicIsland && (_settings.EnableLyrics || _settings.EnableNotifications))
+                EnsureIslandWindow();
+            else
+                CloseIslandWindow();
         }
 
         SyncMenuChecks();
@@ -244,16 +263,81 @@ public partial class App : System.Windows.Application
         _settingsWindow = new SettingsWindow(_settings);
         _settingsWindow.SettingsUpdated += OnSettingsUpdatedFromDialog;
         _settingsWindow.FullscreenRequested += ToggleFullscreen;
+        _settingsWindow.PreviewNotificationRequested += TriggerPreviewNotification;
+        _settingsWindow.NotificationPermissionRequested += HandleNotificationPermissionRequest;
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
             Win32Helper.TrimMemory();
         };
+        SyncNotificationStatusToSettings();
         _settingsWindow.Show();
         _settingsWindow.Activate();
     }
 
-    private void OnSettingsUpdatedFromDialog()
+    private void OnNotificationReceived(IslandNotificationItem item)
+    {
+        if (!_settings.EnableNotifications || !_settings.ShowDynamicIsland || _settings.ShowFullscreenLyrics)
+            return;
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            EnsureIslandWindow();
+            _islandWindow?.EnqueueNotification(item);
+        });
+    }
+
+    private void OnNotificationStatusChanged()
+    {
+        Dispatcher.BeginInvoke(SyncNotificationStatusToSettings);
+    }
+
+    private void SyncNotificationStatusToSettings()
+    {
+        if (_settingsWindow is null) return;
+        if (!_settings.EnableNotifications)
+        {
+            _settingsWindow.UpdateNotificationStatus("已关闭通知监听", isListening: false);
+            return;
+        }
+        bool listening = _notificationService?.IsListening ?? false;
+        string text = _notificationService?.StatusText ?? "未初始化";
+        _settingsWindow.UpdateNotificationStatus(text, listening);
+    }
+
+    private void TriggerPreviewNotification()
+    {
+        if (_settings.ShowFullscreenLyrics)
+        {
+            _settings.ShowFullscreenLyrics = false;
+            SaveSettings();
+            ApplyWindowStates();
+        }
+
+        if (!_settings.ShowDynamicIsland)
+        {
+            _settings.ShowDynamicIsland = true;
+            SaveSettings();
+            ApplyWindowStates();
+        }
+
+        EnsureIslandWindow();
+        _islandWindow?.EnqueueNotification(NotificationService.CreatePreviewNotification(_settings.NotificationStyle));
+    }
+
+    private async void HandleNotificationPermissionRequest()
+    {
+        if (_notificationService is not null && !_notificationService.IsListening)
+        {
+            await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
+            SyncNotificationStatusToSettings();
+            if (_notificationService.IsListening) return;
+        }
+
+        NotificationService.OpenSystemNotificationSettings();
+    }
+
+    private async void OnSettingsUpdatedFromDialog()
     {
         bool sourceChanged = !string.Equals(_activeLyricsSource, _settings.LyricsSource, StringComparison.OrdinalIgnoreCase);
         _activeLyricsSource = _settings.LyricsSource;
@@ -262,6 +346,23 @@ public partial class App : System.Windows.Application
         ApplyWindowStates();
         _islandWindow?.ApplySettings();
         _fullscreenWindow?.ApplySettings();
+
+        if (_notificationService is not null)
+        {
+            if (_settings.EnableNotifications)
+            {
+                if (!_notificationService.IsListening)
+                    await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
+                else
+                    _notificationService.ApplyBannerSuppression(_settings.SuppressSystemNotifBanners);
+            }
+            else
+            {
+                _notificationService.ApplyBannerSuppression(false);
+            }
+        }
+        SyncNotificationStatusToSettings();
+
         if (_menuOffsetLabel is not null) _menuOffsetLabel.Text = FormatOffsetLabel();
         if (sourceChanged)
         {
@@ -346,6 +447,33 @@ public partial class App : System.Windows.Application
         _settings.ShowDynamicIsland = !_settings.ShowDynamicIsland;
         SaveSettings();
         ApplyWindowStates();
+        _settingsWindow?.LoadValues();
+    }
+
+    private async void ToggleNotifications()
+    {
+        _settings.EnableNotifications = !_settings.EnableNotifications;
+        SaveSettings();
+        ApplyWindowStates();
+        _islandWindow?.ApplySettings();
+        if (_notificationService is not null)
+        {
+            if (_settings.EnableNotifications && !_notificationService.IsListening)
+                await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
+            else if (!_settings.EnableNotifications)
+                _notificationService.ApplyBannerSuppression(false);
+        }
+        _settingsWindow?.LoadValues();
+        SyncNotificationStatusToSettings();
+    }
+
+    private void ToggleLyrics()
+    {
+        _settings.EnableLyrics = !_settings.EnableLyrics;
+        SaveSettings();
+        ApplyWindowStates();
+        _islandWindow?.ApplySettings();
+        _settingsWindow?.LoadValues();
     }
 
     private void ToggleFullscreen()
@@ -415,6 +543,8 @@ public partial class App : System.Windows.Application
     private void SyncMenuChecks()
     {
         if (_menuIsland is not null) _menuIsland.Checked = _settings.ShowDynamicIsland;
+        if (_menuNotifications is not null) _menuNotifications.Checked = _settings.EnableNotifications;
+        if (_menuLyrics is not null) _menuLyrics.Checked = _settings.EnableLyrics;
         if (_menuFullscreen is not null) _menuFullscreen.Checked = _settings.ShowFullscreenLyrics;
         if (_menuTranslation is not null) _menuTranslation.Checked = _settings.ShowTranslation;
         if (_menuLockIsland is not null) _menuLockIsland.Checked = _settings.IslandLocked;
@@ -600,6 +730,7 @@ public partial class App : System.Windows.Application
         _shutdownEvent?.Dispose();
 
         _smtc?.Dispose();
+        _notificationService?.Dispose();
         _lyricsProvider?.Dispose();
 
         _islandWindow?.Close();

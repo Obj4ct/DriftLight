@@ -3,6 +3,7 @@
 #include <shellapi.h>
 #include <tlhelp32.h>
 #include <wchar.h>
+#include <string.h>
 
 #pragma comment(lib, "user32.lib")
 #pragma comment(lib, "gdi32.lib")
@@ -135,65 +136,39 @@ void ToggleAutoStart() {
     RegCloseKey(key);
 }
 
-HICON CreateStandbyIcon() {
-    // 16x16 clean grey circle with white music note via pure Win32 GDI (zero GDI+ overhead)
-    constexpr int size = 16;
-    HDC screenDc = GetDC(nullptr);
-    HDC memDc = CreateCompatibleDC(screenDc);
-
-    BITMAPINFO bmi{};
-    bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth = size;
-    bmi.bmiHeader.biHeight = -size;
-    bmi.bmiHeader.biPlanes = 1;
-    bmi.bmiHeader.biBitCount = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
-
-    void* bits = nullptr;
-    HBITMAP colorBmp = CreateDIBSection(memDc, &bmi, DIB_RGB_COLORS, &bits, nullptr, 0);
-    HBITMAP maskBmp = CreateBitmap(size, size, 1, 1, nullptr);
-
-    HGDIOBJ oldBmp = SelectObject(memDc, colorBmp);
-
-    // Clear transparent
-    memset(bits, 0, size * size * 4);
-
-    // Draw grey circle
-    auto* px = static_cast<DWORD*>(bits);
-    constexpr double cx = 7.5, cy = 7.5, r = 6.8;
-    for (int y = 0; y < size; ++y) {
-        for (int x = 0; x < size; ++x) {
-            double dx = x - cx, dy = y - cy;
-            if (dx * dx + dy * dy <= r * r) {
-                px[y * size + x] = 0xFF5A626E; // ARGB
-            }
-        }
+HICON LoadProjectIcon(HINSTANCE hInst) {
+    int cx = GetSystemMetrics(SM_CXSMICON);
+    int cy = GetSystemMetrics(SM_CYSMICON);
+    HICON icon = static_cast<HICON>(LoadImageW(hInst, MAKEINTRESOURCEW(1), IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR));
+    if (!icon) {
+        icon = LoadIconW(hInst, MAKEINTRESOURCEW(1));
     }
-
-    // Draw crisp white eighth note
-    auto setWhite = [&](int x, int y) {
-        if (x >= 0 && x < size && y >= 0 && y < size)
-            px[y * size + x] = 0xFFFFFFFF;
-    };
-    for (int y = 4; y <= 11; ++y) { setWhite(8, y); setWhite(9, y); }
-    for (int x = 9; x <= 12; ++x) { setWhite(x, 4); setWhite(x, 5); }
-    for (int y = 9; y <= 11; ++y)
-        for (int x = 5; x <= 8; ++x)
-            setWhite(x, y);
-
-    SelectObject(memDc, oldBmp);
-    DeleteDC(memDc);
-    ReleaseDC(nullptr, screenDc);
-
-    ICONINFO ii{};
-    ii.fIcon = TRUE;
-    ii.hbmColor = colorBmp;
-    ii.hbmMask = maskBmp;
-    HICON icon = CreateIconIndirect(&ii);
-
-    DeleteObject(colorBmp);
-    DeleteObject(maskBmp);
     return icon;
+}
+
+bool ShouldKeepMainAppAlwaysRunning() {
+    wchar_t localAppData[MAX_PATH]{};
+    DWORD len = GetEnvironmentVariableW(L"LOCALAPPDATA", localAppData, MAX_PATH);
+    if (len == 0 || len >= MAX_PATH) return true;
+
+    wchar_t path[MAX_PATH]{};
+    swprintf_s(path, L"%s\\DriftLight\\settings.json", localAppData);
+
+    HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return true;
+
+    char buf[8192]{};
+    DWORD read = 0;
+    BOOL ok = ReadFile(file, buf, sizeof(buf) - 1, &read, nullptr);
+    CloseHandle(file);
+    if (!ok || read == 0) return true;
+    buf[read] = '\0';
+
+    bool autoExit = strstr(buf, "\"AutoExitWhenSpotifyCloses\": true") != nullptr ||
+                    strstr(buf, "\"AutoExitWhenSpotifyCloses\":true") != nullptr;
+    bool notifDisabled = strstr(buf, "\"EnableNotifications\": false") != nullptr ||
+                         strstr(buf, "\"EnableNotifications\":false") != nullptr;
+    return !notifDisabled || !autoExit;
 }
 
 void SetTrayVisible(bool visible) {
@@ -230,13 +205,14 @@ bool IsSupportedPlayerRunning() {
 }
 
 void CheckSpotifyState() {
+    bool keepAlwaysRunning = ShouldKeepMainAppAlwaysRunning();
     bool playerRunning = IsSupportedPlayerRunning();
     bool lyricsRunning = IsProcessRunning(L"DriftLight.exe");
 
-    if (playerRunning) {
+    if (keepAlwaysRunning || playerRunning) {
         g_spotifyMissingTicks = 0;
         if (!lyricsRunning) {
-            LaunchLyricsApp(true);
+            LaunchLyricsApp(!keepAlwaysRunning);
         }
         SetTrayVisible(false);
     } else {
@@ -332,7 +308,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         return 1;
     }
 
-    g_standbyIcon = CreateStandbyIcon();
+    g_standbyIcon = LoadProjectIcon(hInst);
 
     g_nid.cbSize = sizeof(g_nid);
     g_nid.hWnd = hwnd;
@@ -340,7 +316,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
     g_nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     g_nid.uCallbackMessage = kTrayMsg;
     g_nid.hIcon = g_standbyIcon;
-    wcscpy_s(g_nid.szTip, L"浮光 (DriftLight) 守护中 (Spotify / QQ音乐 / 网易云)");
+    wcscpy_s(g_nid.szTip, L"浮光 (DriftLight) 守护中");
 
     SetTrayVisible(true);
     CheckSpotifyState();

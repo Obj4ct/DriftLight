@@ -56,6 +56,11 @@ public static class Win32Helper
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetCursorPos(out POINT lpPoint);
 
+    private const int VK_CONTROL = 0x11;
+
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
+
     [DllImport("user32.dll")]
     private static extern uint GetDpiForWindow(IntPtr hWnd);
 
@@ -117,6 +122,8 @@ public static class Win32Helper
                pt.Y >= rect.Top - marginPx &&
                pt.Y <= rect.Bottom + marginPx;
     }
+
+    public static bool IsCtrlKeyDown() => (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
 
     public static void TrimMemory()
     {
