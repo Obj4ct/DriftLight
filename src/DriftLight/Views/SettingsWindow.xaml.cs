@@ -12,12 +12,19 @@ public partial class SettingsWindow : Window
     public event Action? FullscreenRequested;
     public event Action? PreviewNotificationRequested;
     public event Action? NotificationPermissionRequested;
+    public event Action<int>? OffsetDeltaRequested;
+    public event Action? OffsetResetRequested;
 
     public SettingsWindow(AppSettings settings)
     {
         _settings = settings;
         InitializeComponent();
         LoadValues();
+    }
+
+    public void UpdateOffsetLabel(string text)
+    {
+        TxtOffsetLabel.Text = text;
     }
 
     public void UpdateNotificationStatus(string statusText, bool isListening)
@@ -48,6 +55,7 @@ public partial class SettingsWindow : Window
             ChkSuppressBanners.IsChecked = _settings.SuppressSystemNotifBanners;
 
             // Dynamic Island
+            SelectComboTag(CmbIslandTheme, _settings.IslandTheme);
             ChkIslandEnabled.IsChecked = _settings.ShowDynamicIsland;
             ChkLyricsEnabled.IsChecked = _settings.EnableLyrics;
             ChkIslandTopDrop.IsChecked = _settings.IslandTopDropMode;
@@ -128,6 +136,7 @@ public partial class SettingsWindow : Window
         _settings.NotificationPauseOnHover = ChkNotifPauseHover.IsChecked == true;
         _settings.SuppressSystemNotifBanners = ChkSuppressBanners.IsChecked == true;
 
+        _settings.IslandTheme = GetSelectedComboTag(CmbIslandTheme, "System");
         _settings.ShowDynamicIsland = ChkIslandEnabled.IsChecked == true;
         _settings.EnableLyrics = ChkLyricsEnabled.IsChecked == true;
         _settings.IslandTopDropMode = ChkIslandTopDrop.IsChecked == true;
@@ -220,6 +229,7 @@ public partial class SettingsWindow : Window
         _settings.NotificationPauseOnHover = defaults.NotificationPauseOnHover;
         _settings.SuppressSystemNotifBanners = defaults.SuppressSystemNotifBanners;
 
+        _settings.IslandTheme = defaults.IslandTheme;
         _settings.IslandLocked = defaults.IslandLocked;
         _settings.IslandTopDropMode = defaults.IslandTopDropMode;
         _settings.IslandHideOnHover = defaults.IslandHideOnHover;
@@ -250,6 +260,12 @@ public partial class SettingsWindow : Window
     private void PreviewNotification_Click(object sender, RoutedEventArgs e) => PreviewNotificationRequested?.Invoke();
 
     private void NotifPermission_Click(object sender, RoutedEventArgs e) => NotificationPermissionRequested?.Invoke();
+
+    private void OffsetMinus500_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(-500);
+    private void OffsetMinus100_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(-100);
+    private void OffsetReset_Click(object sender, RoutedEventArgs e) => OffsetResetRequested?.Invoke();
+    private void OffsetPlus100_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(100);
+    private void OffsetPlus500_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(500);
 
     private void OpenFullscreen_Click(object sender, RoutedEventArgs e) => FullscreenRequested?.Invoke();
 

@@ -214,6 +214,27 @@
                 <TextBlock Text="灵动岛外观与歌词" Style="{StaticResource SectionTitle}"/>
                 <Border Style="{StaticResource CardBorder}">
                     <StackPanel>
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="胶囊主题" Style="{StaticResource RowLabel}"/>
+                            <ComboBox x:Name="CmbIslandTheme"
+                                      Grid.Column="1"
+                                      Height="30"
+                                      FontSize="13"
+                                      VerticalContentAlignment="Center"
+                                      SelectionChanged="OnComboChanged">
+                                <ComboBoxItem Content="跟随系统深浅色（自动切换深黑 / 云白）" Tag="System"/>
+                                <ComboBoxItem Content="经典暗夜黑（苹果灵动岛原生深黑）" Tag="Dark"/>
+                                <ComboBoxItem Content="云雾浅白（通透浅色胶囊）" Tag="Light"/>
+                                <ComboBoxItem Content="午夜蓝灰（深蓝微光边框）" Tag="Midnight"/>
+                                <ComboBoxItem Content="浮光翠影（墨绿翡翠边框）" Tag="Emerald"/>
+                                <ComboBoxItem Content="极光紫雾（深紫微光边框）" Tag="Aurora"/>
+                            </ComboBox>
+                        </Grid>
+
                         <CheckBox x:Name="ChkIslandEnabled" Content="启用灵动岛窗口" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkLyricsEnabled" Content="启用音乐歌词显示（Spotify / QQ音乐 / 网易云）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkIslandTopDrop" Content="屏幕顶部雨滴融合模式（贴顶液态刘海）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
@@ -344,6 +365,23 @@
                         </Grid>
 
                         <CheckBox x:Name="ChkTranslation" Content="显示双语翻译" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+
+                        <!-- Current Track Lyrics Offset (moved from tray menu) -->
+                        <Grid Margin="0,6,0,6">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock x:Name="TxtOffsetLabel" Text="当前歌词偏移" Style="{StaticResource RowLabel}"/>
+                            <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                <Button Content="-0.5s" Style="{StaticResource FlatBtn}" Padding="8,4" Margin="0,0,5,0" Click="OffsetMinus500_Click"/>
+                                <Button Content="-0.1s" Style="{StaticResource FlatBtn}" Padding="8,4" Margin="0,0,5,0" Click="OffsetMinus100_Click"/>
+                                <Button Content="重置" Style="{StaticResource FlatBtn}" Padding="8,4" Margin="0,0,5,0" Click="OffsetReset_Click"/>
+                                <Button Content="+0.1s" Style="{StaticResource FlatBtn}" Padding="8,4" Margin="0,0,5,0" Click="OffsetPlus100_Click"/>
+                                <Button Content="+0.5s" Style="{StaticResource FlatBtn}" Padding="8,4" Click="OffsetPlus500_Click"/>
+                            </StackPanel>
+                        </Grid>
+
                         <CheckBox x:Name="ChkAutoStart" Content="开机自动启动播放器守护进程" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged"/>
                         <CheckBox x:Name="ChkAutoExit" Content="关闭播放器（Spotify/QQ音乐/网易云）时自动退出" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                     </StackPanel>

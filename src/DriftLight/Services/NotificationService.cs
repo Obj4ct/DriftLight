@@ -69,7 +69,7 @@ public sealed class NotificationService : IDisposable
         }
         catch (Exception ex)
         {
-            LogError($"NotificationService init failed: {ex.Message}");
+            LogError($"NotificationService init failed: {ex.GetType().Name} (0x{ex.HResult:X8}) {ex.Message}");
             IsListening = false;
             StatusText = "监听初始化失败（请检查 Windows 通知权限）";
             StatusChanged?.Invoke();

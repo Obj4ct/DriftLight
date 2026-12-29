@@ -47,6 +47,7 @@ public sealed class AppSettings
     }
 
     // Dynamic Island
+    public string IslandTheme { get; set; } = "System"; // System, Dark, Light, Midnight, Emerald, Aurora
     public bool IslandLocked { get; set; } = true;
     public bool IslandTopDropMode { get; set; } = true;
     public bool IslandHideOnHover { get; set; } = true;

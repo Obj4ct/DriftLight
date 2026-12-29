@@ -4,6 +4,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Microsoft.Win32;
 using DriftLight.Models;
 using DriftLight.Services;
 
@@ -29,7 +30,13 @@ public partial class DynamicIslandWindow : Window
     private bool _isCursorOver;
     private bool _isCtrlHeld;
     private bool _isVisuallyHidden;
+    private bool _isHandlingSlotHover;
+    private IslandThemePalette _theme = ThemeHelper.ResolveIslandTheme("System");
     private System.Windows.Media.Brush _currentBgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xEB, 0x0A, 0x0B, 0x0E));
+    private System.Windows.Media.Brush _currentBorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
+    private System.Windows.Media.Brush _primaryTextBrush = System.Windows.Media.Brushes.White;
+    private System.Windows.Media.Brush _secondaryTextBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
+    private System.Windows.Media.Brush _subtleTextBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF));
 
     private sealed class SplitNotificationSlot
     {
@@ -39,6 +46,9 @@ public partial class DynamicIslandWindow : Window
         public bool IsLeftSide { get; set; }
         public bool IsHovered { get; set; }
         public bool IsPeeking { get; set; }
+        public required System.Windows.Controls.Grid OuterContainer { get; init; }
+        public required System.Windows.Shapes.Path LeftFillet { get; init; }
+        public required System.Windows.Shapes.Path RightFillet { get; init; }
         public required System.Windows.Controls.Border RootBorder { get; init; }
         public required TranslateTransform SlideTransform { get; init; }
         public required System.Windows.Controls.ContentControl ContentHost { get; init; }
@@ -78,8 +88,10 @@ public partial class DynamicIslandWindow : Window
         };
 
         SizeChanged += (_, _) => RepositionCentered();
+        SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
         Closed += (_, _) =>
         {
+            SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             _hoverTimer.Stop();
             _notifDismissTimer.Stop();
             foreach (var slot in _splitSlots)
@@ -89,6 +101,15 @@ public partial class DynamicIslandWindow : Window
             }
             _albumSpinStoryboard.Stop(this);
         };
+    }
+
+    private void OnSystemPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General &&
+            string.Equals(_settings.IslandTheme, "System", StringComparison.OrdinalIgnoreCase))
+        {
+            Dispatcher.BeginInvoke(ApplySettings);
+        }
     }
 
     private Storyboard CreateAlbumSpinStoryboard()
@@ -139,13 +160,48 @@ public partial class DynamicIslandWindow : Window
         TranslationText.FontSize = Math.Max(9, Math.Round(fontSize * 0.8, 1));
         NotifCompactText.FontSize = fontSize;
 
+        _theme = ThemeHelper.ResolveIslandTheme(_settings.IslandTheme);
         byte alpha = (byte)Math.Round(Math.Clamp(_settings.IslandBackgroundOpacity, 0.2, 1.0) * 255);
-        var bgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(alpha, 0x0A, 0x0B, 0x0E));
+        var bgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(alpha, _theme.BackgroundRgb.R, _theme.BackgroundRgb.G, _theme.BackgroundRgb.B));
         bgBrush.Freeze();
         _currentBgBrush = bgBrush;
+
+        var borderBrush = new SolidColorBrush(_theme.BorderColor);
+        borderBrush.Freeze();
+        _currentBorderBrush = borderBrush;
+
+        var primaryBrush = new SolidColorBrush(_theme.PrimaryText);
+        primaryBrush.Freeze();
+        _primaryTextBrush = primaryBrush;
+
+        var secondaryBrush = new SolidColorBrush(_theme.SecondaryText);
+        secondaryBrush.Freeze();
+        _secondaryTextBrush = secondaryBrush;
+
+        var subtleBrush = new SolidColorBrush(_theme.SubtleText);
+        subtleBrush.Freeze();
+        _subtleTextBrush = subtleBrush;
+
         Capsule.Background = bgBrush;
         LeftFillet.Fill = bgBrush;
         RightFillet.Fill = bgBrush;
+        PrimaryText.Foreground = primaryBrush;
+        TranslationText.Foreground = subtleBrush;
+        NotifAppNameText.Foreground = subtleBrush;
+        NotifTitleText.Foreground = primaryBrush;
+        NotifBodyText.Foreground = secondaryBrush;
+        NotifCompactText.Foreground = primaryBrush;
+        NotifQueueText.Foreground = primaryBrush;
+        NotifCompactQueueText.Foreground = primaryBrush;
+
+        var actionBg = new SolidColorBrush(_theme.ActionBg);
+        actionBg.Freeze();
+        BtnNotifCopy.Background = actionBg;
+        BtnNotifCopy.Foreground = primaryBrush;
+        BtnNotifNext.Background = actionBg;
+        BtnNotifNext.Foreground = primaryBrush;
+        BtnNotifDismiss.Background = actionBg;
+        BtnNotifDismiss.Foreground = primaryBrush;
 
         AlbumContainer.Visibility = _settings.IslandShowAlbumArt ? Visibility.Visible : Visibility.Collapsed;
 
@@ -231,8 +287,7 @@ public partial class DynamicIslandWindow : Window
         }
         else
         {
-            var subtleBorder = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
-            Capsule.BorderBrush = dropMode ? System.Windows.Media.Brushes.Transparent : subtleBorder;
+            Capsule.BorderBrush = dropMode ? System.Windows.Media.Brushes.Transparent : _currentBorderBrush;
             Capsule.BorderThickness = dropMode ? new Thickness(0) : new Thickness(1);
             Cursor = _isCtrlHeld
                 ? System.Windows.Input.Cursors.SizeAll
@@ -282,10 +337,14 @@ public partial class DynamicIslandWindow : Window
 
     private void ForceVisibleTopmost()
     {
+        bool wasHidden = _isVisuallyHidden || DropRoot.Opacity < 0.99;
         _isVisuallyHidden = false;
+        ControlsPanel.Visibility = Visibility.Collapsed;
+
+        if (!wasHidden) return;
+
         Win32Helper.ApplyOverlayWindowStyles(this, clickThrough: false, noActivate: true);
         Win32Helper.KeepTopmost(this);
-        ControlsPanel.Visibility = Visibility.Collapsed;
 
         var fadeAnim = new DoubleAnimation(1.0, TimeSpan.FromMilliseconds(220))
         {
@@ -385,11 +444,44 @@ public partial class DynamicIslandWindow : Window
         {
             VerticalAlignment = VerticalAlignment.Top,
             Background = _currentBgBrush,
-            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)),
+            BorderBrush = _currentBorderBrush,
             BorderThickness = new Thickness(1),
-            RenderTransform = slideTransform,
             Child = contentHost
         };
+
+        var leftFillet = new System.Windows.Shapes.Path
+        {
+            Width = 12,
+            Height = 12,
+            VerticalAlignment = VerticalAlignment.Top,
+            Fill = _currentBgBrush,
+            Data = Geometry.Parse("M 0,0 L 12,0 L 12,12 C 12,5.37 6.63,0 0,0 Z"),
+            Visibility = Visibility.Collapsed
+        };
+        var rightFillet = new System.Windows.Shapes.Path
+        {
+            Width = 12,
+            Height = 12,
+            VerticalAlignment = VerticalAlignment.Top,
+            Fill = _currentBgBrush,
+            Data = Geometry.Parse("M 0,0 L 12,0 C 5.37,0 0,5.37 0,12 Z"),
+            Visibility = Visibility.Collapsed
+        };
+
+        var outer = new System.Windows.Controls.Grid
+        {
+            VerticalAlignment = VerticalAlignment.Top,
+            RenderTransform = slideTransform
+        };
+        outer.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+        outer.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+        outer.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+        System.Windows.Controls.Grid.SetColumn(leftFillet, 0);
+        System.Windows.Controls.Grid.SetColumn(border, 1);
+        System.Windows.Controls.Grid.SetColumn(rightFillet, 2);
+        outer.Children.Add(leftFillet);
+        outer.Children.Add(border);
+        outer.Children.Add(rightFillet);
 
         var dismissTimer = new DispatcherTimer();
         var slot = new SplitNotificationSlot
@@ -397,6 +489,9 @@ public partial class DynamicIslandWindow : Window
             GroupKey = groupKey,
             IsLeftSide = onLeft,
             IsPeeking = string.Equals(_settings.NotificationSplitStyle, "PeekThenBubble", StringComparison.OrdinalIgnoreCase),
+            OuterContainer = outer,
+            LeftFillet = leftFillet,
+            RightFillet = rightFillet,
             RootBorder = border,
             SlideTransform = slideTransform,
             ContentHost = contentHost,
@@ -411,9 +506,17 @@ public partial class DynamicIslandWindow : Window
             RemoveSplitSlot(slot, drainQueue: true);
         };
 
-        border.MouseEnter += (_, _) => OnSplitSlotHoverChanged(slot, hovered: true);
-        border.MouseLeave += (_, _) => OnSplitSlotHoverChanged(slot, hovered: false);
-        border.MouseLeftButtonDown += (_, e) =>
+        outer.MouseEnter += (_, _) => OnSplitSlotHoverChanged(slot, hovered: true);
+        outer.MouseLeave += (_, _) => OnSplitSlotHoverChanged(slot, hovered: false);
+        outer.PreviewMouseWheel += (_, e) =>
+        {
+            if (slot.Items.Count <= 1) return;
+            int delta = e.Delta < 0 ? 1 : -1;
+            slot.ActiveIndex = (slot.ActiveIndex + delta + slot.Items.Count) % slot.Items.Count;
+            RenderSplitSlot(slot);
+            e.Handled = true;
+        };
+        outer.MouseLeftButtonDown += (_, e) =>
         {
             if (TryHandleDragMove())
             {
@@ -427,7 +530,7 @@ public partial class DynamicIslandWindow : Window
                 e.Handled = true;
             }
         };
-        border.MouseRightButtonUp += (_, e) =>
+        outer.MouseRightButtonUp += (_, e) =>
         {
             RemoveSplitSlot(slot, drainQueue: true);
             e.Handled = true;
@@ -435,9 +538,9 @@ public partial class DynamicIslandWindow : Window
 
         _splitSlots.Add(slot);
         if (onLeft)
-            LeftSplitHost.Children.Insert(0, border);
+            LeftSplitHost.Children.Insert(0, outer);
         else
-            RightSplitHost.Children.Add(border);
+            RightSplitHost.Children.Add(outer);
 
         if (slot.IsPeeking)
             StartSlotPeekTimer(slot);
@@ -446,8 +549,13 @@ public partial class DynamicIslandWindow : Window
         ApplyCapsuleChrome();
         RestartSlotDismissTimer(slot);
         ForceVisibleTopmost();
+        ScheduleReposition();
         AnimateSlotSplitIn(slot);
-        RepositionCentered();
+    }
+
+    private void ScheduleReposition()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RepositionCentered);
     }
 
     private bool ResolveNewSplitSide()
@@ -488,29 +596,37 @@ public partial class DynamicIslandWindow : Window
 
     private void OnSplitSlotHoverChanged(SplitNotificationSlot slot, bool hovered)
     {
-        if (slot.IsHovered == hovered) return;
-        slot.IsHovered = hovered;
+        if (_isHandlingSlotHover || slot.IsHovered == hovered || !_splitSlots.Contains(slot)) return;
+        _isHandlingSlotHover = true;
+        try
+        {
+            slot.IsHovered = hovered;
 
-        if (hovered)
-        {
-            slot.DismissTimer.Stop();
-            slot.PeekTimer?.Stop();
-        }
-        else
-        {
-            RestartSlotDismissTimer(slot);
-        }
-
-        RenderSplitSlot(slot);
-        if (hovered)
-        {
-            var fade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(180))
+            if (hovered)
             {
-                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-            };
-            slot.ContentHost.BeginAnimation(OpacityProperty, fade);
+                slot.DismissTimer.Stop();
+                slot.PeekTimer?.Stop();
+            }
+            else
+            {
+                RestartSlotDismissTimer(slot);
+            }
+
+            RenderSplitSlot(slot);
+            ScheduleReposition();
+            if (hovered)
+            {
+                var fade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(180))
+                {
+                    EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                };
+                slot.ContentHost.BeginAnimation(OpacityProperty, fade);
+            }
         }
-        RepositionCentered();
+        finally
+        {
+            _isHandlingSlotHover = false;
+        }
     }
 
     private void AnimateSlotSplitIn(SplitNotificationSlot slot)
@@ -519,7 +635,7 @@ public partial class DynamicIslandWindow : Window
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
-        slot.RootBorder.BeginAnimation(OpacityProperty, fade);
+        slot.OuterContainer.BeginAnimation(OpacityProperty, fade);
 
         var slide = new DoubleAnimation(slot.IsLeftSide ? 24.0 : -24.0, 0.0, TimeSpan.FromMilliseconds(320))
         {
@@ -533,8 +649,8 @@ public partial class DynamicIslandWindow : Window
         slot.DismissTimer.Stop();
         slot.PeekTimer?.Stop();
         _splitSlots.Remove(slot);
-        LeftSplitHost.Children.Remove(slot.RootBorder);
-        RightSplitHost.Children.Remove(slot.RootBorder);
+        LeftSplitHost.Children.Remove(slot.OuterContainer);
+        RightSplitHost.Children.Remove(slot.OuterContainer);
 
         if (drainQueue && _notifQueue.Count > 0)
         {
@@ -545,7 +661,7 @@ public partial class DynamicIslandWindow : Window
         }
 
         ApplyCapsuleChrome();
-        RepositionCentered();
+        ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
     }
@@ -564,12 +680,22 @@ public partial class DynamicIslandWindow : Window
     {
         var item = slot.CurrentItem;
         var icon = item.AppIcon ?? ImageHelper.AppIconBitmap;
-        double topMargin = _settings.IslandTopDropMode ? 4 : 2;
-        slot.RootBorder.Margin = slot.IsLeftSide
-            ? new Thickness(2, topMargin, 8, 2)
-            : new Thickness(8, topMargin, 2, 2);
+        bool dropMode = _settings.IslandTopDropMode;
+
+        slot.LeftFillet.Fill = _currentBgBrush;
+        slot.RightFillet.Fill = _currentBgBrush;
+        slot.LeftFillet.Visibility = dropMode ? Visibility.Visible : Visibility.Collapsed;
+        slot.RightFillet.Visibility = dropMode ? Visibility.Visible : Visibility.Collapsed;
+
+        slot.OuterContainer.Margin = dropMode
+            ? new Thickness(0)
+            : (slot.IsLeftSide ? new Thickness(2, 2, 8, 2) : new Thickness(8, 2, 2, 2));
+        slot.OuterContainer.Cursor = _isCtrlHeld ? System.Windows.Input.Cursors.SizeAll : System.Windows.Input.Cursors.Hand;
+
+        slot.RootBorder.Margin = new Thickness(0);
         slot.RootBorder.Background = _currentBgBrush;
-        slot.RootBorder.Cursor = _isCtrlHeld ? System.Windows.Input.Cursors.SizeAll : System.Windows.Input.Cursors.Hand;
+        slot.RootBorder.BorderBrush = dropMode ? System.Windows.Media.Brushes.Transparent : _currentBorderBrush;
+        slot.RootBorder.BorderThickness = dropMode ? new Thickness(0) : new Thickness(1);
 
         if (slot.IsHovered)
         {
@@ -578,8 +704,8 @@ public partial class DynamicIslandWindow : Window
             slot.RootBorder.Height = double.NaN;
             slot.RootBorder.MinWidth = 270;
             slot.RootBorder.MaxWidth = 360;
-            slot.RootBorder.CornerRadius = new CornerRadius(20);
-            slot.RootBorder.Padding = new Thickness(14, 12, 14, 12);
+            slot.RootBorder.CornerRadius = dropMode ? new CornerRadius(0, 0, 22, 22) : new CornerRadius(20);
+            slot.RootBorder.Padding = dropMode ? new Thickness(14, 8, 14, 12) : new Thickness(14, 12, 14, 12);
             slot.ContentHost.Content = BuildSplitExpandedCard(slot, item, icon);
             return;
         }
@@ -594,8 +720,8 @@ public partial class DynamicIslandWindow : Window
             slot.RootBorder.Height = double.NaN;
             slot.RootBorder.MinWidth = 120;
             slot.RootBorder.MaxWidth = 240;
-            slot.RootBorder.CornerRadius = new CornerRadius(18);
-            slot.RootBorder.Padding = new Thickness(10, 6, 12, 6);
+            slot.RootBorder.CornerRadius = dropMode ? new CornerRadius(0, 0, 18, 18) : new CornerRadius(18);
+            slot.RootBorder.Padding = dropMode ? new Thickness(10, 5, 12, 8) : new Thickness(10, 6, 12, 6);
 
             var grid = new System.Windows.Controls.Grid();
             grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
@@ -611,7 +737,7 @@ public partial class DynamicIslandWindow : Window
             var txt = new System.Windows.Controls.TextBlock
             {
                 Text = string.IsNullOrWhiteSpace(summary) ? item.AppName : summary,
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF)),
+                Foreground = _primaryTextBrush,
                 FontFamily = PrimaryText.FontFamily,
                 FontSize = Math.Clamp(_settings.IslandFontSize, 10, 15),
                 FontWeight = FontWeights.Medium,
@@ -634,13 +760,13 @@ public partial class DynamicIslandWindow : Window
         }
         else
         {
-            // Apple Dynamic Island circular mini icon bubble (36x36)
+            // Apple Dynamic Island circular mini icon bubble (or top-fused waterdrop in dropMode)
             slot.RootBorder.Width = 36;
-            slot.RootBorder.Height = 36;
+            slot.RootBorder.Height = dropMode ? 34 : 36;
             slot.RootBorder.MinWidth = 36;
             slot.RootBorder.MaxWidth = 36;
-            slot.RootBorder.CornerRadius = new CornerRadius(18);
-            slot.RootBorder.Padding = new Thickness(0);
+            slot.RootBorder.CornerRadius = dropMode ? new CornerRadius(0, 0, 18, 18) : new CornerRadius(18);
+            slot.RootBorder.Padding = dropMode ? new Thickness(0, 1, 0, 3) : new Thickness(0);
 
             var grid = new System.Windows.Controls.Grid { Width = 34, Height = 34 };
             var iconBox = CreateRoundedIcon(icon, 22, 11);
@@ -685,7 +811,7 @@ public partial class DynamicIslandWindow : Window
         var appName = new System.Windows.Controls.TextBlock
         {
             Text = string.IsNullOrWhiteSpace(item.AppName) ? "系统通知" : item.AppName,
-            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF)),
+            Foreground = _subtleTextBrush,
             FontSize = 11,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis
@@ -698,7 +824,7 @@ public partial class DynamicIslandWindow : Window
             var idxLabel = new System.Windows.Controls.TextBlock
             {
                 Text = $"{slot.ActiveIndex + 1}/{slot.Items.Count}",
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)),
+                Foreground = _subtleTextBrush,
                 FontSize = 10.5,
                 Margin = new Thickness(8, 0, 0, 0)
             };
@@ -710,7 +836,7 @@ public partial class DynamicIslandWindow : Window
         textStack.Children.Add(new System.Windows.Controls.TextBlock
         {
             Text = string.IsNullOrWhiteSpace(item.Title) ? item.AppName : item.Title,
-            Foreground = System.Windows.Media.Brushes.White,
+            Foreground = _primaryTextBrush,
             FontSize = 13,
             FontWeight = FontWeights.SemiBold,
             TextTrimming = TextTrimming.CharacterEllipsis,
@@ -722,7 +848,7 @@ public partial class DynamicIslandWindow : Window
             textStack.Children.Add(new System.Windows.Controls.TextBlock
             {
                 Text = item.Body,
-                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
+                Foreground = _secondaryTextBrush,
                 FontSize = 11.5,
                 Margin = new Thickness(0, 2, 0, 0),
                 MaxHeight = 52,
@@ -761,10 +887,15 @@ public partial class DynamicIslandWindow : Window
             actions.Children.Add(openBtn);
         }
 
+        var actionBg = new SolidColorBrush(_theme.ActionBg);
+        actionBg.Freeze();
+
         var copyBtn = new System.Windows.Controls.Button
         {
             Content = "复制内容",
             Style = (Style)FindResource("NotifActionButton"),
+            Background = actionBg,
+            Foreground = _primaryTextBrush,
             Margin = new Thickness(0, 0, 6, 0)
         };
         copyBtn.Click += (_, e) =>
@@ -776,25 +907,47 @@ public partial class DynamicIslandWindow : Window
 
         if (slot.Items.Count > 1)
         {
-            var switchBtn = new System.Windows.Controls.Button
+            var prevBtn = new System.Windows.Controls.Button
             {
-                Content = "切换",
+                Content = "‹",
+                ToolTip = "上一条",
                 Style = (Style)FindResource("NotifActionButton"),
+                Background = actionBg,
+                Foreground = _primaryTextBrush,
+                Margin = new Thickness(0, 0, 4, 0)
+            };
+            prevBtn.Click += (_, e) =>
+            {
+                e.Handled = true;
+                slot.ActiveIndex = (slot.ActiveIndex - 1 + slot.Items.Count) % slot.Items.Count;
+                RenderSplitSlot(slot);
+            };
+            actions.Children.Add(prevBtn);
+
+            var nextBtn = new System.Windows.Controls.Button
+            {
+                Content = "›",
+                ToolTip = "下一条",
+                Style = (Style)FindResource("NotifActionButton"),
+                Background = actionBg,
+                Foreground = _primaryTextBrush,
                 Margin = new Thickness(0, 0, 6, 0)
             };
-            switchBtn.Click += (_, e) =>
+            nextBtn.Click += (_, e) =>
             {
                 e.Handled = true;
                 slot.ActiveIndex = (slot.ActiveIndex + 1) % slot.Items.Count;
                 RenderSplitSlot(slot);
             };
-            actions.Children.Add(switchBtn);
+            actions.Children.Add(nextBtn);
         }
 
         var closeBtn = new System.Windows.Controls.Button
         {
             Content = "关闭",
-            Style = (Style)FindResource("NotifActionButton")
+            Style = (Style)FindResource("NotifActionButton"),
+            Background = actionBg,
+            Foreground = _primaryTextBrush
         };
         closeBtn.Click += (_, e) =>
         {
@@ -911,7 +1064,7 @@ public partial class DynamicIslandWindow : Window
         LyricsContentGrid.Visibility = Visibility.Visible;
         UpdateQueueBadges();
         ApplyCapsuleChrome();
-        RepositionCentered();
+        ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
     }
@@ -1033,24 +1186,30 @@ public partial class DynamicIslandWindow : Window
     public void RepositionCentered()
     {
         var screenWidth = SystemParameters.PrimaryScreenWidth;
+        var screenHeight = SystemParameters.PrimaryScreenHeight;
+        double actualW = double.IsFinite(ActualWidth) && ActualWidth > 0 ? ActualWidth : 0;
+        double actualH = double.IsFinite(ActualHeight) && ActualHeight > 0 ? ActualHeight : 0;
+
         double targetLeft;
         if (_splitSlots.Count > 0 && MainIslandGroup.Visibility == Visibility.Visible)
         {
-            double scale = CapsuleScale.ScaleX;
-            double mainW = MainIslandGroup.ActualWidth * scale;
-            double leftW = LeftSplitHost.ActualWidth * scale;
+            double scale = double.IsFinite(CapsuleScale.ScaleX) && CapsuleScale.ScaleX > 0 ? CapsuleScale.ScaleX : 1.0;
+            double mainW = (double.IsFinite(MainIslandGroup.ActualWidth) ? MainIslandGroup.ActualWidth : 0) * scale;
+            double leftW = (double.IsFinite(LeftSplitHost.ActualWidth) ? LeftSplitHost.ActualWidth : 0) * scale;
             double mainLeft = (screenWidth - mainW) / 2.0 + _settings.IslandHorizontalOffset;
             targetLeft = mainLeft - leftW;
         }
         else
         {
-            targetLeft = (screenWidth - ActualWidth) / 2.0 + _settings.IslandHorizontalOffset;
+            targetLeft = (screenWidth - actualW) / 2.0 + _settings.IslandHorizontalOffset;
         }
 
-        Left = Math.Clamp(targetLeft, 0, Math.Max(0, screenWidth - ActualWidth));
+        double maxLeft = Math.Max(0, screenWidth - actualW);
+        double maxTop = Math.Max(0, screenHeight - actualH);
+        Left = Math.Clamp(double.IsFinite(targetLeft) ? targetLeft : 0, 0, maxLeft);
         Top = _settings.IslandTopDropMode
             ? 0.0
-            : Math.Clamp(_settings.IslandTopOffset, 0, Math.Max(0, SystemParameters.PrimaryScreenHeight - ActualHeight));
+            : Math.Clamp(double.IsFinite(_settings.IslandTopOffset) ? _settings.IslandTopOffset : 0, 0, maxTop);
     }
 
     public void UpdateTrack(TrackInfo? track)
@@ -1066,7 +1225,7 @@ public partial class DynamicIslandWindow : Window
         _isPlaying = isPlaying;
         PlayPauseBtn.Content = isPlaying ? "⏸" : "▶";
         ApplyCapsuleChrome();
-        RepositionCentered();
+        ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
     }

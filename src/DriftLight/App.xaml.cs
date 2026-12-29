@@ -20,6 +20,7 @@ public partial class App : System.Windows.Application
     private AppSettings _settings = new();
     private SmtcService? _smtc;
     private NotificationService? _notificationService;
+    private bool _notifEnabledSnapshot;
     private LyricsProvider? _lyricsProvider;
     private CancellationTokenSource? _lyricsFetchCts;
 
@@ -28,19 +29,11 @@ public partial class App : System.Windows.Application
     private SettingsWindow? _settingsWindow;
 
     private NotifyIcon? _trayIcon;
+    private ModernTrayMenuRenderer? _trayMenuRenderer;
     private ToolStripMenuItem? _menuIsland;
     private ToolStripMenuItem? _menuNotifications;
     private ToolStripMenuItem? _menuLyrics;
     private ToolStripMenuItem? _menuFullscreen;
-    private ToolStripMenuItem? _menuTranslation;
-    private ToolStripMenuItem? _menuLockIsland;
-    private ToolStripMenuItem? _menuOffsetLabel;
-    private ToolStripMenuItem? _menuSourceAuto;
-    private ToolStripMenuItem? _menuSourceQQ;
-    private ToolStripMenuItem? _menuSourceNetEase;
-    private ToolStripMenuItem? _menuSourceLrcLib;
-    private ToolStripMenuItem? _menuAutoStart;
-    private ToolStripMenuItem? _menuAutoExit;
 
     private TrackInfo? _currentTrack;
     private LyricsDocument? _currentLyrics;
@@ -58,15 +51,17 @@ public partial class App : System.Windows.Application
 
         DispatcherUnhandledException += (_, exArgs) =>
         {
-            try
-            {
-                var logPath = System.IO.Path.Combine(
-                    Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                    "DriftLight", "error.log");
-                System.IO.File.AppendAllText(logPath, $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {exArgs.Exception}\r\n");
-            }
-            catch { }
+            LogAppCrash("DispatcherUnhandledException", exArgs.Exception);
             exArgs.Handled = true;
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, exArgs) =>
+        {
+            LogAppCrash("AppDomain.UnhandledException", exArgs.ExceptionObject as Exception);
+        };
+        TaskScheduler.UnobservedTaskException += (_, exArgs) =>
+        {
+            LogAppCrash("TaskScheduler.UnobservedTaskException", exArgs.Exception);
+            exArgs.SetObserved();
         };
 
         _singleInstanceMutex = new Mutex(true, MainMutexName, out bool createdNew);
@@ -79,6 +74,7 @@ public partial class App : System.Windows.Application
         _launchedFromDaemon = e.Args.Any(a => a.Equals("--from-daemon", StringComparison.OrdinalIgnoreCase));
         _settings = SettingsStore.Load();
         _activeLyricsSource = _settings.LyricsSource;
+        _notifEnabledSnapshot = _settings.EnableNotifications;
 
         StartShutdownSignalListener();
         InitTrayIcon();
@@ -136,9 +132,28 @@ public partial class App : System.Windows.Application
             int signaled = WaitHandle.WaitAny(handles);
             if (signaled == 0 && !ct.IsCancellationRequested)
             {
-                Dispatcher.BeginInvoke(() => Shutdown());
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (!_settings.EnableNotifications)
+                        Shutdown();
+                });
             }
         }, ct);
+    }
+
+    private static void LogAppCrash(string source, Exception? ex)
+    {
+        try
+        {
+            var dir = System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DriftLight");
+            System.IO.Directory.CreateDirectory(dir);
+            System.IO.File.AppendAllText(
+                System.IO.Path.Combine(dir, "error.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] [{source}] {ex}\r\n");
+        }
+        catch { }
     }
 
     private void SpotifyWatchTimer_Tick(object? sender, EventArgs e)
@@ -176,64 +191,34 @@ public partial class App : System.Windows.Application
 
     private void InitTrayIcon()
     {
-        var menu = new ContextMenuStrip();
+        _trayMenuRenderer = new ModernTrayMenuRenderer();
+        var menu = new ContextMenuStrip
+        {
+            Renderer = _trayMenuRenderer
+        };
 
-        _menuIsland = new ToolStripMenuItem("灵动岛", null, (_, _) => ToggleIsland()) { Checked = _settings.ShowDynamicIsland };
-        _menuNotifications = new ToolStripMenuItem("全局通知灵动岛", null, (_, _) => ToggleNotifications()) { Checked = _settings.EnableNotifications };
-        _menuLyrics = new ToolStripMenuItem("音乐歌词显示", null, (_, _) => ToggleLyrics()) { Checked = _settings.EnableLyrics };
+        _menuIsland = new ToolStripMenuItem("显示灵动岛", null, (_, _) => ToggleIsland()) { Checked = _settings.ShowDynamicIsland };
         _menuFullscreen = new ToolStripMenuItem("全屏歌词", null, (_, _) => ToggleFullscreen()) { Checked = _settings.ShowFullscreenLyrics };
 
-        _menuTranslation = new ToolStripMenuItem("显示双语翻译", null, (_, _) => ToggleTranslation()) { Checked = _settings.ShowTranslation };
-        _menuLockIsland = new ToolStripMenuItem("锁定灵动岛位置 (Ctrl+拖动)", null, (_, _) => ToggleIslandLock()) { Checked = _settings.IslandLocked };
-
-        _menuOffsetLabel = new ToolStripMenuItem(FormatOffsetLabel());
-        _menuOffsetLabel.DropDownItems.Add("提前 1.0 秒 (-1000ms)", null, (_, _) => AdjustOffset(-1000));
-        _menuOffsetLabel.DropDownItems.Add("提前 0.5 秒 (-500ms)", null, (_, _) => AdjustOffset(-500));
-        _menuOffsetLabel.DropDownItems.Add("提前 0.2 秒 (-200ms)", null, (_, _) => AdjustOffset(-200));
-        _menuOffsetLabel.DropDownItems.Add("提前 0.1 秒 (-100ms)", null, (_, _) => AdjustOffset(-100));
-        _menuOffsetLabel.DropDownItems.Add(new ToolStripSeparator());
-        _menuOffsetLabel.DropDownItems.Add("重置 (0ms)", null, (_, _) => ResetOffset());
-        _menuOffsetLabel.DropDownItems.Add(new ToolStripSeparator());
-        _menuOffsetLabel.DropDownItems.Add("延后 0.1 秒 (+100ms)", null, (_, _) => AdjustOffset(100));
-        _menuOffsetLabel.DropDownItems.Add("延后 0.2 秒 (+200ms)", null, (_, _) => AdjustOffset(200));
-        _menuOffsetLabel.DropDownItems.Add("延后 0.5 秒 (+500ms)", null, (_, _) => AdjustOffset(500));
-        _menuOffsetLabel.DropDownItems.Add("延后 1.0 秒 (+1000ms)", null, (_, _) => AdjustOffset(1000));
-
-        var sourceMenu = new ToolStripMenuItem("歌词来源");
-        _menuSourceAuto = new ToolStripMenuItem("自动 (QQ音乐 → 网易云 → LRCLIB)", null, (_, _) => SetLyricsSource("Auto"));
-        _menuSourceQQ = new ToolStripMenuItem("QQ 音乐", null, (_, _) => SetLyricsSource("QQMusic"));
-        _menuSourceNetEase = new ToolStripMenuItem("网易云音乐", null, (_, _) => SetLyricsSource("NetEase"));
-        _menuSourceLrcLib = new ToolStripMenuItem("LRCLIB", null, (_, _) => SetLyricsSource("LRCLIB"));
-        sourceMenu.DropDownItems.Add(_menuSourceAuto);
-        sourceMenu.DropDownItems.Add(_menuSourceQQ);
-        sourceMenu.DropDownItems.Add(_menuSourceNetEase);
-        sourceMenu.DropDownItems.Add(_menuSourceLrcLib);
-
-        _menuAutoStart = new ToolStripMenuItem("开机自启播放器守护", null, (_, _) => ToggleAutoStart())
-        {
-            Checked = AutoStartHelper.IsEnabled()
-        };
-        _menuAutoExit = new ToolStripMenuItem("播放器关闭时自动退出", null, (_, _) => ToggleAutoExit())
-        {
-            Checked = _settings.AutoExitWhenSpotifyCloses
-        };
+        _menuNotifications = new ToolStripMenuItem("全局通知", null, (_, _) => ToggleNotifications()) { Checked = _settings.EnableNotifications };
+        _menuLyrics = new ToolStripMenuItem("音乐歌词", null, (_, _) => ToggleLyrics()) { Checked = _settings.EnableLyrics };
 
         menu.Items.Add(_menuIsland);
-        menu.Items.Add(_menuNotifications);
-        menu.Items.Add(_menuLyrics);
-        menu.Items.Add("预览通知效果", null, (_, _) => Dispatcher.BeginInvoke(TriggerPreviewNotification));
         menu.Items.Add(_menuFullscreen);
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(sourceMenu);
-        menu.Items.Add(_menuTranslation);
-        menu.Items.Add(_menuLockIsland);
-        menu.Items.Add(_menuOffsetLabel);
+        menu.Items.Add(_menuNotifications);
+        menu.Items.Add(_menuLyrics);
+        menu.Items.Add("预览通知", null, (_, _) => Dispatcher.BeginInvoke(TriggerPreviewNotification));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(_menuAutoStart);
-        menu.Items.Add(_menuAutoExit);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("设置...", null, (_, _) => Dispatcher.BeginInvoke(OpenSettingsWindow));
-        menu.Items.Add("退出 浮光 (DriftLight)", null, (_, _) => Shutdown());
+        menu.Items.Add("设置", null, (_, _) => Dispatcher.BeginInvoke(OpenSettingsWindow));
+        menu.Items.Add("退出", null, (_, _) => Shutdown());
+
+        _trayMenuRenderer.ApplyToMenu(menu);
+        menu.Opening += (_, _) =>
+        {
+            _trayMenuRenderer.ApplyToMenu(menu);
+            ThemeHelper.ApplyWin11RoundedCorners(menu.Handle);
+        };
 
         _trayIcon = new NotifyIcon
         {
@@ -279,12 +264,15 @@ public partial class App : System.Windows.Application
         _settingsWindow.FullscreenRequested += ToggleFullscreen;
         _settingsWindow.PreviewNotificationRequested += TriggerPreviewNotification;
         _settingsWindow.NotificationPermissionRequested += HandleNotificationPermissionRequest;
+        _settingsWindow.OffsetDeltaRequested += AdjustOffset;
+        _settingsWindow.OffsetResetRequested += ResetOffset;
         _settingsWindow.Closed += (_, _) =>
         {
             _settingsWindow = null;
             Win32Helper.TrimMemory();
         };
         SyncNotificationStatusToSettings();
+        _settingsWindow.UpdateOffsetLabel(FormatOffsetLabel());
         _settingsWindow.Show();
         _settingsWindow.Activate();
     }
@@ -361,11 +349,14 @@ public partial class App : System.Windows.Application
         _islandWindow?.ApplySettings();
         _fullscreenWindow?.ApplySettings();
 
+        bool notifJustEnabled = !_notifEnabledSnapshot && _settings.EnableNotifications;
+        _notifEnabledSnapshot = _settings.EnableNotifications;
+
         if (_notificationService is not null)
         {
             if (_settings.EnableNotifications)
             {
-                if (!_notificationService.IsListening)
+                if (notifJustEnabled && !_notificationService.IsListening)
                     await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
                 else
                     _notificationService.ApplyBannerSuppression(_settings.SuppressSystemNotifBanners);
@@ -377,7 +368,7 @@ public partial class App : System.Windows.Application
         }
         SyncNotificationStatusToSettings();
 
-        if (_menuOffsetLabel is not null) _menuOffsetLabel.Text = FormatOffsetLabel();
+        _settingsWindow?.UpdateOffsetLabel(FormatOffsetLabel());
         if (sourceChanged)
         {
             _ = ReloadCurrentTrackLyricsAsync();
@@ -529,7 +520,7 @@ public partial class App : System.Windows.Application
         _settings.SetTrackOffsetMs(_currentTrack.CacheKey, current + deltaMs);
         SaveSettings();
         int updated = _settings.GetTrackOffsetMs(_currentTrack.CacheKey);
-        if (_menuOffsetLabel is not null) _menuOffsetLabel.Text = FormatOffsetLabel();
+        _settingsWindow?.UpdateOffsetLabel(FormatOffsetLabel());
         _fullscreenWindow?.UpdateOffsetDisplay(updated);
         if (_smtc is not null) OnPositionChanged(_smtc.CurrentPosition, _smtc.Duration);
     }
@@ -539,23 +530,9 @@ public partial class App : System.Windows.Application
         if (_currentTrack is null || string.IsNullOrWhiteSpace(_currentTrack.Title)) return;
         _settings.SetTrackOffsetMs(_currentTrack.CacheKey, 0);
         SaveSettings();
-        if (_menuOffsetLabel is not null) _menuOffsetLabel.Text = FormatOffsetLabel();
+        _settingsWindow?.UpdateOffsetLabel(FormatOffsetLabel());
         _fullscreenWindow?.UpdateOffsetDisplay(0);
         if (_smtc is not null) OnPositionChanged(_smtc.CurrentPosition, _smtc.Duration);
-    }
-
-    private void ToggleAutoStart()
-    {
-        bool next = !AutoStartHelper.IsEnabled();
-        AutoStartHelper.SetEnabled(next);
-        SyncMenuChecks();
-    }
-
-    private void ToggleAutoExit()
-    {
-        _settings.AutoExitWhenSpotifyCloses = !_settings.AutoExitWhenSpotifyCloses;
-        SaveSettings();
-        SyncMenuChecks();
     }
 
     private void SyncMenuChecks()
@@ -564,16 +541,6 @@ public partial class App : System.Windows.Application
         if (_menuNotifications is not null) _menuNotifications.Checked = _settings.EnableNotifications;
         if (_menuLyrics is not null) _menuLyrics.Checked = _settings.EnableLyrics;
         if (_menuFullscreen is not null) _menuFullscreen.Checked = _settings.ShowFullscreenLyrics;
-        if (_menuTranslation is not null) _menuTranslation.Checked = _settings.ShowTranslation;
-        if (_menuLockIsland is not null) _menuLockIsland.Checked = _settings.IslandLocked;
-        if (_menuAutoStart is not null) _menuAutoStart.Checked = AutoStartHelper.IsEnabled();
-        if (_menuAutoExit is not null) _menuAutoExit.Checked = _settings.AutoExitWhenSpotifyCloses;
-
-        var src = _settings.LyricsSource ?? "Auto";
-        if (_menuSourceAuto is not null) _menuSourceAuto.Checked = src.Equals("Auto", StringComparison.OrdinalIgnoreCase);
-        if (_menuSourceQQ is not null) _menuSourceQQ.Checked = src.Equals("QQMusic", StringComparison.OrdinalIgnoreCase);
-        if (_menuSourceNetEase is not null) _menuSourceNetEase.Checked = src.Equals("NetEase", StringComparison.OrdinalIgnoreCase);
-        if (_menuSourceLrcLib is not null) _menuSourceLrcLib.Checked = src.Equals("LRCLIB", StringComparison.OrdinalIgnoreCase);
     }
 
     private string FormatOffsetLabel()
@@ -596,7 +563,7 @@ public partial class App : System.Windows.Application
 
         if (!trackSwitched) return;
 
-        if (_menuOffsetLabel is not null) _menuOffsetLabel.Text = FormatOffsetLabel();
+        _settingsWindow?.UpdateOffsetLabel(FormatOffsetLabel());
         _fullscreenWindow?.UpdateOffsetDisplay(_settings.GetTrackOffsetMs(track?.CacheKey));
 
         await ReloadCurrentTrackLyricsAsync();
