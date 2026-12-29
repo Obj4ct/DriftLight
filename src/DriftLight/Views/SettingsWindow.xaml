@@ -137,9 +137,57 @@
                                       FontSize="13"
                                       VerticalContentAlignment="Center"
                                       SelectionChanged="OnComboChanged">
-                                <ComboBoxItem Content="苹果灵动岛展开卡片（图标 + 标题 + 正文）" Tag="Card"/>
-                                <ComboBoxItem Content="紧凑单行胶囊（图标 + 摘要）" Tag="Compact"/>
+                                <ComboBoxItem Content="智能悬停展开（默认紧凑对齐胶囊，悬停展开详情与操作）" Tag="HoverExpand"/>
+                                <ComboBoxItem Content="直接展开卡片（始终显示详情与操作）" Tag="Card"/>
+                                <ComboBoxItem Content="紧凑单行胶囊（仅单行摘要）" Tag="Compact"/>
                             </ComboBox>
+                        </Grid>
+
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="多通知分裂形态" Style="{StaticResource RowLabel}"/>
+                            <ComboBox x:Name="CmbNotifSplitStyle"
+                                      Grid.Column="1"
+                                      Height="30"
+                                      FontSize="13"
+                                      VerticalContentAlignment="Center"
+                                      SelectionChanged="OnComboChanged">
+                                <ComboBoxItem Content="圆形图标气泡分裂（苹果副岛风格，悬停展开）" Tag="Bubble"/>
+                                <ComboBoxItem Content="先展开提示再收缩为圆泡（1.8秒后收缩）" Tag="PeekThenBubble"/>
+                                <ComboBoxItem Content="短胶囊并排分裂（图标 + 简短标题）" Tag="Pill"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid Margin="0,2,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="分裂弹出方向" Style="{StaticResource RowLabel}"/>
+                            <ComboBox x:Name="CmbNotifSide"
+                                      Grid.Column="1"
+                                      Height="30"
+                                      FontSize="13"
+                                      VerticalContentAlignment="Center"
+                                      SelectionChanged="OnComboChanged">
+                                <ComboBoxItem Content="歌词胶囊右侧（不遮挡歌词）" Tag="Right"/>
+                                <ComboBoxItem Content="歌词胶囊左侧（不遮挡歌词）" Tag="Left"/>
+                                <ComboBoxItem Content="左右对称分裂（两侧交替弹出）" Tag="Both"/>
+                            </ComboBox>
+                        </Grid>
+
+                        <Grid Margin="0,4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="110"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="最大分裂数量" Style="{StaticResource RowLabel}"/>
+                            <Slider x:Name="SldMaxSplitNotifs" Grid.Column="1" Minimum="1" Maximum="5" SmallChange="1" LargeChange="1" IsSnapToTickEnabled="True" TickFrequency="1" ValueChanged="OnSliderChanged"/>
+                            <TextBlock x:Name="ValMaxSplitNotifs" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
                         </Grid>
 
                         <Grid Margin="0,4">
@@ -153,7 +201,9 @@
                             <TextBlock x:Name="ValNotifDuration" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
                         </Grid>
 
-                        <CheckBox x:Name="ChkNotifQueue" Content="多条通知自动排队依次展示（关闭则新通知直接覆盖）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkGroupByApp" Content="同一应用的多条通知合并为同一气泡并显示数量角标" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkNotifPersistent" Content="通知未处理前常驻显示（关闭自动倒计时消失）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                        <CheckBox x:Name="ChkNotifQueue" Content="超出最大数量时自动排队（关闭则覆盖最早通知）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkNotifClickOpen" Content="左键点击通知跳转源应用并关闭（右键可立即关闭）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkNotifPauseHover" Content="鼠标悬停通知时暂停倒计时并保持显示" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                         <CheckBox x:Name="ChkSuppressBanners" Content="自动静音 Windows 原生通知横幅（关闭或退出时自动恢复）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>

@@ -89,21 +89,40 @@ public sealed class NotificationService : IDisposable
         catch { }
     }
 
+    private static int _previewIndex;
+
     public static IslandNotificationItem CreatePreviewNotification(string? styleName = null)
     {
-        string modeLabel = string.Equals(styleName, "Compact", StringComparison.OrdinalIgnoreCase)
-            ? "紧凑单行模式"
-            : "灵动岛卡片模式";
+        int idx = Interlocked.Increment(ref _previewIndex) - 1;
+        var samples = new (string App, string Aumid, string Title, string Body)[]
+        {
+            ("浮光 DriftLight", "DriftLight.Demo.1", "灵动岛分裂预览 · 微信消息", "鼠标悬停到任意分裂气泡上即可展开完整内容，支持打开应用、复制或关闭。"),
+            ("邮件提醒", "DriftLight.Demo.2", "收到 1 封新邮件", "项目周报已同步更新，点击右侧按钮可快速复制内容或关闭此通知。"),
+            ("系统提醒", "DriftLight.Demo.3", "多通知分裂演示", "连续点击「预览通知效果」可体验多个通知气泡同时分裂弹出效果。")
+        };
+        var s = samples[idx % samples.Length];
         return new IslandNotificationItem
         {
             Id = (uint)Random.Shared.Next(100000, 999999),
-            AppName = "浮光 DriftLight",
-            Title = $"通知预览 · {modeLabel}",
-            Body = "这是一条测试通知，点击可关闭，按住 Ctrl 键可随时拖动灵动岛位置。",
+            AppName = s.App,
+            AppUserModelId = s.Aumid,
+            Title = s.Title,
+            Body = s.Body,
             AppIcon = ImageHelper.AppIconBitmap,
             IsDemo = true
         };
     }
+
+    public static IslandNotificationItem CreateCtrlDragTipNotification() => new()
+    {
+        Id = (uint)Random.Shared.Next(100000, 999999),
+        AppName = "浮光 DriftLight",
+        AppUserModelId = "DriftLight.Tip.CtrlDrag",
+        Title = "小提示：按住 Ctrl 键可拖动灵动岛",
+        Body = "随时按住键盘 Ctrl 键并用鼠标左键拖动，即可自由调整灵动岛位置（此提示仅显示一次）。",
+        AppIcon = ImageHelper.AppIconBitmap,
+        IsDemo = true
+    };
 
     private async void OnNotificationChanged(UserNotificationListener sender, UserNotificationChangedEventArgs args)
     {

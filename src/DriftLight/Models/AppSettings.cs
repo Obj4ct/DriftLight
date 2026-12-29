@@ -17,12 +17,18 @@ public sealed class AppSettings
     public bool AutoExitWhenSpotifyCloses { get; set; } = false;
 
     // Notifications (Dynamic Island)
-    public string NotificationStyle { get; set; } = "Card"; // Card, Compact
+    public string NotificationStyle { get; set; } = "HoverExpand"; // HoverExpand, Card, Compact
+    public string NotificationSplitStyle { get; set; } = "Bubble"; // Bubble, PeekThenBubble, Pill
+    public string NotificationSide { get; set; } = "Right"; // Right, Left, Both
+    public int MaxSplitNotifications { get; set; } = 3;
+    public bool GroupNotificationsByApp { get; set; } = true;
+    public bool NotificationPersistent { get; set; } = false;
     public double NotificationDurationSeconds { get; set; } = 4.5;
     public bool NotificationQueueMode { get; set; } = true;
     public bool NotificationClickToOpen { get; set; } = true;
     public bool NotificationPauseOnHover { get; set; } = true;
     public bool SuppressSystemNotifBanners { get; set; } = false;
+    public bool HasShownCtrlDragTip { get; set; } = false;
 
     public int GetTrackOffsetMs(string? cacheKey)
     {

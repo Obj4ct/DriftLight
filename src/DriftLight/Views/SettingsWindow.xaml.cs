@@ -36,7 +36,12 @@ public partial class SettingsWindow : Window
             // Notifications
             ChkNotifEnabled.IsChecked = _settings.EnableNotifications;
             SelectComboTag(CmbNotifStyle, _settings.NotificationStyle);
+            SelectComboTag(CmbNotifSplitStyle, _settings.NotificationSplitStyle);
+            SelectComboTag(CmbNotifSide, _settings.NotificationSide);
+            SldMaxSplitNotifs.Value = Math.Clamp(_settings.MaxSplitNotifications, SldMaxSplitNotifs.Minimum, SldMaxSplitNotifs.Maximum);
             SldNotifDuration.Value = Math.Clamp(_settings.NotificationDurationSeconds, SldNotifDuration.Minimum, SldNotifDuration.Maximum);
+            ChkGroupByApp.IsChecked = _settings.GroupNotificationsByApp;
+            ChkNotifPersistent.IsChecked = _settings.NotificationPersistent;
             ChkNotifQueue.IsChecked = _settings.NotificationQueueMode;
             ChkNotifClickOpen.IsChecked = _settings.NotificationClickToOpen;
             ChkNotifPauseHover.IsChecked = _settings.NotificationPauseOnHover;
@@ -76,28 +81,48 @@ public partial class SettingsWindow : Window
         }
     }
 
+    public void SyncIslandPositionFromModel()
+    {
+        _loading = true;
+        try
+        {
+            SldIslandTop.Value = Math.Clamp(_settings.IslandTopOffset, SldIslandTop.Minimum, SldIslandTop.Maximum);
+            ValIslandTop.Text = $"{Math.Round(_settings.IslandTopOffset):0} px";
+        }
+        finally
+        {
+            _loading = false;
+        }
+    }
+
     private void UpdateValueLabels()
     {
+        ValMaxSplitNotifs.Text = $"{(int)Math.Round(SldMaxSplitNotifs.Value)} 个";
         ValNotifDuration.Text = $"{SldNotifDuration.Value:0.0} 秒";
 
         ValIslandScale.Text = $"{SldIslandScale.Value:0.00}x";
         ValIslandWidth.Text = $"{Math.Round(SldIslandWidth.Value):0} px";
         ValIslandFont.Text = $"{SldIslandFont.Value:0.0} pt";
         ValIslandOpacity.Text = $"{Math.Round(SldIslandOpacity.Value * 100):0}%";
-        ValIslandTop.Text = $"{Math.Round(SldIslandTop.Value):0} px";
+        ValIslandTop.Text = $"{Math.Round(_settings.IslandTopOffset):0} px";
 
         ValFsFont.Text = $"{Math.Round(SldFsFont.Value):0} pt";
         ValFsBlur.Text = $"{Math.Round(SldFsBlur.Value):0}";
         ValFsOpacity.Text = $"{Math.Round(SldFsOpacity.Value * 100):0}%";
     }
 
-    private void CommitChanges()
+    private void CommitChanges(object? sender = null)
     {
         if (_loading || !IsInitialized) return;
 
         _settings.EnableNotifications = ChkNotifEnabled.IsChecked == true;
-        _settings.NotificationStyle = GetSelectedComboTag(CmbNotifStyle, "Card");
+        _settings.NotificationStyle = GetSelectedComboTag(CmbNotifStyle, "HoverExpand");
+        _settings.NotificationSplitStyle = GetSelectedComboTag(CmbNotifSplitStyle, "Bubble");
+        _settings.NotificationSide = GetSelectedComboTag(CmbNotifSide, "Right");
+        _settings.MaxSplitNotifications = (int)Math.Round(SldMaxSplitNotifs.Value);
         _settings.NotificationDurationSeconds = Math.Round(SldNotifDuration.Value, 1);
+        _settings.GroupNotificationsByApp = ChkGroupByApp.IsChecked == true;
+        _settings.NotificationPersistent = ChkNotifPersistent.IsChecked == true;
         _settings.NotificationQueueMode = ChkNotifQueue.IsChecked == true;
         _settings.NotificationClickToOpen = ChkNotifClickOpen.IsChecked == true;
         _settings.NotificationPauseOnHover = ChkNotifPauseHover.IsChecked == true;
@@ -114,7 +139,10 @@ public partial class SettingsWindow : Window
         _settings.IslandMaxWidth = Math.Round(SldIslandWidth.Value);
         _settings.IslandFontSize = Math.Round(SldIslandFont.Value, 1);
         _settings.IslandBackgroundOpacity = Math.Round(SldIslandOpacity.Value, 2);
-        _settings.IslandTopOffset = Math.Round(SldIslandTop.Value);
+        if (ReferenceEquals(sender, SldIslandTop))
+        {
+            _settings.IslandTopOffset = Math.Round(SldIslandTop.Value);
+        }
 
         _settings.FullscreenShowAlbumPanel = ChkFullscreenAlbum.IsChecked == true;
         _settings.FullscreenFontSize = Math.Round(SldFsFont.Value);
@@ -157,11 +185,11 @@ public partial class SettingsWindow : Window
         return fallback;
     }
 
-    private void OnSettingChanged(object sender, RoutedEventArgs e) => CommitChanges();
+    private void OnSettingChanged(object sender, RoutedEventArgs e) => CommitChanges(sender);
 
-    private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => CommitChanges();
+    private void OnSliderChanged(object sender, RoutedPropertyChangedEventArgs<double> e) => CommitChanges(sender);
 
-    private void OnComboChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => CommitChanges();
+    private void OnComboChanged(object sender, System.Windows.Controls.SelectionChangedEventArgs e) => CommitChanges(sender);
 
     private void OnAutoStartChanged(object sender, RoutedEventArgs e)
     {
@@ -181,6 +209,11 @@ public partial class SettingsWindow : Window
         _settings.AutoExitWhenSpotifyCloses = defaults.AutoExitWhenSpotifyCloses;
 
         _settings.NotificationStyle = defaults.NotificationStyle;
+        _settings.NotificationSplitStyle = defaults.NotificationSplitStyle;
+        _settings.NotificationSide = defaults.NotificationSide;
+        _settings.MaxSplitNotifications = defaults.MaxSplitNotifications;
+        _settings.GroupNotificationsByApp = defaults.GroupNotificationsByApp;
+        _settings.NotificationPersistent = defaults.NotificationPersistent;
         _settings.NotificationDurationSeconds = defaults.NotificationDurationSeconds;
         _settings.NotificationQueueMode = defaults.NotificationQueueMode;
         _settings.NotificationClickToOpen = defaults.NotificationClickToOpen;

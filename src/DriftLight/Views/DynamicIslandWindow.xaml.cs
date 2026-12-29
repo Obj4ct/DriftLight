@@ -16,8 +16,10 @@ public partial class DynamicIslandWindow : Window
     private readonly DispatcherTimer _notifDismissTimer;
     private readonly Storyboard _albumSpinStoryboard;
     private readonly Queue<IslandNotificationItem> _notifQueue = new();
+    private readonly List<SplitNotificationSlot> _splitSlots = [];
     private IslandNotificationItem? _activeNotification;
-    private bool _isShowingNotification;
+    private bool _isShowingCenterNotification;
+    private bool _isNotifHovered;
     private bool _notifTimerPaused;
     private bool _spinStarted;
     private string _lastPrimary = string.Empty;
@@ -27,6 +29,24 @@ public partial class DynamicIslandWindow : Window
     private bool _isCursorOver;
     private bool _isCtrlHeld;
     private bool _isVisuallyHidden;
+    private System.Windows.Media.Brush _currentBgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xEB, 0x0A, 0x0B, 0x0E));
+
+    private sealed class SplitNotificationSlot
+    {
+        public string GroupKey { get; init; } = string.Empty;
+        public List<IslandNotificationItem> Items { get; } = [];
+        public int ActiveIndex { get; set; }
+        public bool IsLeftSide { get; set; }
+        public bool IsHovered { get; set; }
+        public bool IsPeeking { get; set; }
+        public required System.Windows.Controls.Border RootBorder { get; init; }
+        public required TranslateTransform SlideTransform { get; init; }
+        public required System.Windows.Controls.ContentControl ContentHost { get; init; }
+        public required DispatcherTimer DismissTimer { get; init; }
+        public DispatcherTimer? PeekTimer { get; set; }
+
+        public IslandNotificationItem CurrentItem => Items[Math.Clamp(ActiveIndex, 0, Items.Count - 1)];
+    }
 
     public event Action? PlayPauseRequested;
     public event Action? NextRequested;
@@ -62,6 +82,11 @@ public partial class DynamicIslandWindow : Window
         {
             _hoverTimer.Stop();
             _notifDismissTimer.Stop();
+            foreach (var slot in _splitSlots)
+            {
+                slot.DismissTimer.Stop();
+                slot.PeekTimer?.Stop();
+            }
             _albumSpinStoryboard.Stop(this);
         };
     }
@@ -81,7 +106,8 @@ public partial class DynamicIslandWindow : Window
 
     private void UpdateAlbumSpinState()
     {
-        bool shouldSpin = !_isShowingNotification && _settings.EnableLyrics && _isPlaying && !_isVisuallyHidden && _settings.IslandShowAlbumArt && AlbumImage.Source is not null;
+        bool lyricsVisible = _settings.EnableLyrics && !_isShowingCenterNotification;
+        bool shouldSpin = lyricsVisible && _isPlaying && !_isVisuallyHidden && _settings.IslandShowAlbumArt && AlbumImage.Source is not null;
         if (shouldSpin)
         {
             if (!_spinStarted)
@@ -116,12 +142,19 @@ public partial class DynamicIslandWindow : Window
         byte alpha = (byte)Math.Round(Math.Clamp(_settings.IslandBackgroundOpacity, 0.2, 1.0) * 255);
         var bgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(alpha, 0x0A, 0x0B, 0x0E));
         bgBrush.Freeze();
+        _currentBgBrush = bgBrush;
         Capsule.Background = bgBrush;
         LeftFillet.Fill = bgBrush;
         RightFillet.Fill = bgBrush;
 
         AlbumContainer.Visibility = _settings.IslandShowAlbumArt ? Visibility.Visible : Visibility.Collapsed;
 
+        if (_isShowingCenterNotification && _activeNotification is not null)
+        {
+            ApplyCenterNotificationContent(_activeNotification);
+        }
+
+        RefreshAllSplitSlots();
         ApplyCapsuleChrome();
 
         if (_settings.IslandHideOnHover)
@@ -129,23 +162,38 @@ public partial class DynamicIslandWindow : Window
             ControlsPanel.Visibility = Visibility.Collapsed;
         }
 
-        if (_isShowingNotification && _activeNotification is not null)
-        {
-            ApplyNotificationContent(_activeNotification);
-        }
-
         RepositionCentered();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
     }
 
+    private bool HasAnyNotification => _isShowingCenterNotification || _splitSlots.Count > 0;
+
+    private bool ShouldSplitIncomingNotification()
+    {
+        if (_settings.EnableLyrics && _isPlaying) return true;
+        return _isShowingCenterNotification || _splitSlots.Count > 0;
+    }
+
+    private bool IsCenterNotificationExpanded()
+    {
+        if (string.Equals(_settings.NotificationStyle, "Card", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(_settings.NotificationStyle, "Compact", StringComparison.OrdinalIgnoreCase))
+            return false;
+        return _isNotifHovered;
+    }
+
     private void ApplyCapsuleChrome()
     {
         bool dropMode = _settings.IslandTopDropMode;
-        bool isCardNotif = _isShowingNotification &&
-                           !string.Equals(_settings.NotificationStyle, "Compact", StringComparison.OrdinalIgnoreCase);
+        bool notifExpanded = _isShowingCenterNotification && IsCenterNotificationExpanded();
+        bool isCenterCardNotif = _isShowingCenterNotification && notifExpanded;
 
-        if (isCardNotif)
+        bool showMainGroup = _isShowingCenterNotification || (_settings.EnableLyrics && _isPlaying) || _splitSlots.Count == 0;
+        MainIslandGroup.Visibility = showMainGroup ? Visibility.Visible : Visibility.Collapsed;
+
+        if (isCenterCardNotif)
         {
             Capsule.MinWidth = 300;
             Capsule.MaxWidth = Math.Max(360, Math.Clamp(_settings.IslandMaxWidth, 220, 900));
@@ -161,34 +209,36 @@ public partial class DynamicIslandWindow : Window
             LeftFillet.Visibility = Visibility.Visible;
             RightFillet.Visibility = Visibility.Visible;
             Capsule.Margin = new Thickness(0);
-            Capsule.CornerRadius = isCardNotif ? new CornerRadius(0, 0, 26, 26) : new CornerRadius(0, 0, 22, 22);
-            Capsule.Padding = isCardNotif ? new Thickness(16, 10, 16, 14) : new Thickness(14, 5, 14, 8);
+            Capsule.CornerRadius = isCenterCardNotif ? new CornerRadius(0, 0, 26, 26) : new CornerRadius(0, 0, 22, 22);
+            Capsule.Padding = isCenterCardNotif ? new Thickness(16, 10, 16, 14) : new Thickness(14, 5, 14, 8);
         }
         else
         {
             LeftFillet.Visibility = Visibility.Collapsed;
             RightFillet.Visibility = Visibility.Collapsed;
             Capsule.Margin = new Thickness(2);
-            Capsule.CornerRadius = isCardNotif ? new CornerRadius(24) : new CornerRadius(20);
-            Capsule.Padding = isCardNotif ? new Thickness(14, 12, 16, 12) : new Thickness(12, 6, 12, 6);
+            Capsule.CornerRadius = isCenterCardNotif ? new CornerRadius(24) : new CornerRadius(20);
+            Capsule.Padding = isCenterCardNotif ? new Thickness(14, 12, 16, 12) : new Thickness(12, 6, 12, 6);
         }
 
-        bool canDrag = !_settings.IslandLocked || _isCtrlHeld;
-        if (canDrag)
+        // Only unlocked mode shows green border; Ctrl-hold does NOT highlight border
+        if (!_settings.IslandLocked)
         {
-            Capsule.BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0x1D, 0xB9, 0x54));
+            var dragBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0x1D, 0xB9, 0x54));
+            Capsule.BorderBrush = dragBrush;
             Capsule.BorderThickness = dropMode ? new Thickness(1.5, 0, 1.5, 1.5) : new Thickness(1.5);
             Cursor = System.Windows.Input.Cursors.SizeAll;
         }
         else
         {
-            Capsule.BorderBrush = dropMode
-                ? System.Windows.Media.Brushes.Transparent
-                : new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
+            var subtleBorder = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
+            Capsule.BorderBrush = dropMode ? System.Windows.Media.Brushes.Transparent : subtleBorder;
             Capsule.BorderThickness = dropMode ? new Thickness(0) : new Thickness(1);
-            Cursor = _isShowingNotification && _settings.NotificationClickToOpen
-                ? System.Windows.Input.Cursors.Hand
-                : System.Windows.Input.Cursors.Arrow;
+            Cursor = _isCtrlHeld
+                ? System.Windows.Input.Cursors.SizeAll
+                : (_isShowingCenterNotification && _settings.NotificationClickToOpen
+                    ? System.Windows.Input.Cursors.Hand
+                    : System.Windows.Input.Cursors.Arrow);
         }
     }
 
@@ -196,35 +246,42 @@ public partial class DynamicIslandWindow : Window
     {
         if (!_settings.EnableNotifications && !item.IsDemo) return;
 
-        if (_isShowingNotification)
+        if (!ShouldSplitIncomingNotification())
         {
-            if (_settings.NotificationQueueMode && !item.IsDemo)
-            {
-                if (_notifQueue.Count < 20)
-                {
-                    _notifQueue.Enqueue(item);
-                    UpdateQueueBadges();
-                }
-                return;
-            }
-
-            _notifQueue.Clear();
+            ShowCenterNotificationInternal(item);
+            return;
         }
 
-        ShowNotificationInternal(item);
+        AddOrGroupSplitNotification(item);
     }
 
-    private void ShowNotificationInternal(IslandNotificationItem item)
+    private void ShowCenterNotificationInternal(IslandNotificationItem item)
     {
         _activeNotification = item;
-        _isShowingNotification = true;
+        _isShowingCenterNotification = true;
+        _isNotifHovered = false;
         _notifTimerPaused = false;
+        BtnNotifCopy.Content = "复制内容";
 
-        ApplyNotificationContent(item);
+        ApplyCenterNotificationContent(item);
         ApplyCapsuleChrome();
         UpdateQueueBadges();
 
-        // Force visible & topmost with Apple Dynamic Island spring entrance
+        ForceVisibleTopmost();
+
+        var springSlide = new DoubleAnimation(_settings.IslandTopDropMode ? -24.0 : -16.0, 0.0, TimeSpan.FromMilliseconds(340))
+        {
+            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 }
+        };
+        DropSlide.BeginAnimation(TranslateTransform.YProperty, springSlide);
+
+        RestartCenterNotificationTimer();
+        UpdateAlbumSpinState();
+        RepositionCentered();
+    }
+
+    private void ForceVisibleTopmost()
+    {
         _isVisuallyHidden = false;
         Win32Helper.ApplyOverlayWindowStyles(this, clickThrough: false, noActivate: true);
         Win32Helper.KeepTopmost(this);
@@ -235,28 +292,21 @@ public partial class DynamicIslandWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
         };
         DropRoot.BeginAnimation(OpacityProperty, fadeAnim);
-
-        var springSlide = new DoubleAnimation(_settings.IslandTopDropMode ? -24.0 : -16.0, 0.0, TimeSpan.FromMilliseconds(340))
-        {
-            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 }
-        };
-        DropSlide.BeginAnimation(TranslateTransform.YProperty, springSlide);
-
-        RestartNotificationTimer();
-        UpdateAlbumSpinState();
-        RepositionCentered();
+        DropSlide.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(0.0, TimeSpan.FromMilliseconds(180)));
     }
 
-    private void ApplyNotificationContent(IslandNotificationItem item)
+    private void ApplyCenterNotificationContent(IslandNotificationItem item)
     {
-        bool compact = string.Equals(_settings.NotificationStyle, "Compact", StringComparison.OrdinalIgnoreCase);
+        bool expanded = IsCenterNotificationExpanded();
         var icon = item.AppIcon ?? ImageHelper.AppIconBitmap;
 
         LyricsContentGrid.Visibility = Visibility.Collapsed;
-        NotificationCardPanel.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        NotificationCompactPanel.Visibility = compact ? Visibility.Visible : Visibility.Collapsed;
+        CenterNotifSlot.Visibility = Visibility.Visible;
 
-        if (compact)
+        NotificationCardPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
+        NotificationCompactPanel.Visibility = expanded ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!expanded)
         {
             NotifCompactIcon.Source = icon;
             string summary = !string.IsNullOrWhiteSpace(item.Title) && !string.IsNullOrWhiteSpace(item.Body)
@@ -279,23 +329,556 @@ public partial class DynamicIslandWindow : Window
                 NotifBodyText.Text = item.Body;
                 NotifBodyText.Visibility = Visibility.Visible;
             }
+
+            BtnNotifOpen.Visibility = item.IsDemo ? Visibility.Collapsed : Visibility.Visible;
+            BtnNotifNext.Visibility = _notifQueue.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         }
+    }
+
+    private void AddOrGroupSplitNotification(IslandNotificationItem item)
+    {
+        string groupKey = !string.IsNullOrWhiteSpace(item.AppUserModelId)
+            ? item.AppUserModelId
+            : (!string.IsNullOrWhiteSpace(item.AppName) ? item.AppName : item.Id.ToString());
+
+        if (_settings.GroupNotificationsByApp)
+        {
+            var existing = _splitSlots.FirstOrDefault(s => string.Equals(s.GroupKey, groupKey, StringComparison.OrdinalIgnoreCase));
+            if (existing is not null)
+            {
+                existing.Items.Add(item);
+                existing.ActiveIndex = existing.Items.Count - 1;
+                if (string.Equals(_settings.NotificationSplitStyle, "PeekThenBubble", StringComparison.OrdinalIgnoreCase) && !existing.IsHovered)
+                {
+                    StartSlotPeekTimer(existing);
+                }
+                RenderSplitSlot(existing);
+                RestartSlotDismissTimer(existing);
+                AnimateSlotSplitIn(existing);
+                ForceVisibleTopmost();
+                RepositionCentered();
+                return;
+            }
+        }
+
+        int maxSlots = Math.Clamp(_settings.MaxSplitNotifications, 1, 5);
+        if (_splitSlots.Count >= maxSlots)
+        {
+            if (_settings.NotificationQueueMode)
+            {
+                if (_notifQueue.Count < 20)
+                {
+                    _notifQueue.Enqueue(item);
+                    UpdateQueueBadges();
+                }
+                return;
+            }
+
+            var victim = _splitSlots.FirstOrDefault(s => !s.IsHovered) ?? _splitSlots[0];
+            RemoveSplitSlot(victim, drainQueue: false);
+        }
+
+        bool onLeft = ResolveNewSplitSide();
+        var slideTransform = new TranslateTransform();
+        var contentHost = new System.Windows.Controls.ContentControl();
+        var border = new System.Windows.Controls.Border
+        {
+            VerticalAlignment = VerticalAlignment.Top,
+            Background = _currentBgBrush,
+            BorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF)),
+            BorderThickness = new Thickness(1),
+            RenderTransform = slideTransform,
+            Child = contentHost
+        };
+
+        var dismissTimer = new DispatcherTimer();
+        var slot = new SplitNotificationSlot
+        {
+            GroupKey = groupKey,
+            IsLeftSide = onLeft,
+            IsPeeking = string.Equals(_settings.NotificationSplitStyle, "PeekThenBubble", StringComparison.OrdinalIgnoreCase),
+            RootBorder = border,
+            SlideTransform = slideTransform,
+            ContentHost = contentHost,
+            DismissTimer = dismissTimer
+        };
+        slot.Items.Add(item);
+        slot.ActiveIndex = 0;
+
+        dismissTimer.Tick += (_, _) =>
+        {
+            dismissTimer.Stop();
+            RemoveSplitSlot(slot, drainQueue: true);
+        };
+
+        border.MouseEnter += (_, _) => OnSplitSlotHoverChanged(slot, hovered: true);
+        border.MouseLeave += (_, _) => OnSplitSlotHoverChanged(slot, hovered: false);
+        border.MouseLeftButtonDown += (_, e) =>
+        {
+            if (TryHandleDragMove())
+            {
+                e.Handled = true;
+                return;
+            }
+            if (!slot.IsHovered && _settings.NotificationClickToOpen && !slot.CurrentItem.IsDemo)
+            {
+                NotificationService.TryActivateSourceApp(slot.CurrentItem);
+                RemoveSplitSlot(slot, drainQueue: true);
+                e.Handled = true;
+            }
+        };
+        border.MouseRightButtonUp += (_, e) =>
+        {
+            RemoveSplitSlot(slot, drainQueue: true);
+            e.Handled = true;
+        };
+
+        _splitSlots.Add(slot);
+        if (onLeft)
+            LeftSplitHost.Children.Insert(0, border);
+        else
+            RightSplitHost.Children.Add(border);
+
+        if (slot.IsPeeking)
+            StartSlotPeekTimer(slot);
+
+        RenderSplitSlot(slot);
+        ApplyCapsuleChrome();
+        RestartSlotDismissTimer(slot);
+        ForceVisibleTopmost();
+        AnimateSlotSplitIn(slot);
+        RepositionCentered();
+    }
+
+    private bool ResolveNewSplitSide()
+    {
+        if (string.Equals(_settings.NotificationSide, "Left", StringComparison.OrdinalIgnoreCase))
+            return true;
+        if (string.Equals(_settings.NotificationSide, "Both", StringComparison.OrdinalIgnoreCase))
+            return RightSplitHost.Children.Count > LeftSplitHost.Children.Count;
+        return false;
+    }
+
+    private void StartSlotPeekTimer(SplitNotificationSlot slot)
+    {
+        slot.IsPeeking = true;
+        slot.PeekTimer?.Stop();
+        slot.PeekTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1800) };
+        slot.PeekTimer.Tick += (_, _) =>
+        {
+            slot.PeekTimer?.Stop();
+            slot.IsPeeking = false;
+            if (!slot.IsHovered && _splitSlots.Contains(slot))
+            {
+                RenderSplitSlot(slot);
+                RepositionCentered();
+            }
+        };
+        slot.PeekTimer.Start();
+    }
+
+    private void RestartSlotDismissTimer(SplitNotificationSlot slot)
+    {
+        slot.DismissTimer.Stop();
+        if (_settings.NotificationPersistent || slot.IsHovered) return;
+        double seconds = Math.Clamp(_settings.NotificationDurationSeconds, 2.0, 15.0);
+        slot.DismissTimer.Interval = TimeSpan.FromSeconds(seconds);
+        slot.DismissTimer.Start();
+    }
+
+    private void OnSplitSlotHoverChanged(SplitNotificationSlot slot, bool hovered)
+    {
+        if (slot.IsHovered == hovered) return;
+        slot.IsHovered = hovered;
+
+        if (hovered)
+        {
+            slot.DismissTimer.Stop();
+            slot.PeekTimer?.Stop();
+        }
+        else
+        {
+            RestartSlotDismissTimer(slot);
+        }
+
+        RenderSplitSlot(slot);
+        if (hovered)
+        {
+            var fade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(180))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            slot.ContentHost.BeginAnimation(OpacityProperty, fade);
+        }
+        RepositionCentered();
+    }
+
+    private void AnimateSlotSplitIn(SplitNotificationSlot slot)
+    {
+        var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+        {
+            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+        };
+        slot.RootBorder.BeginAnimation(OpacityProperty, fade);
+
+        var slide = new DoubleAnimation(slot.IsLeftSide ? 24.0 : -24.0, 0.0, TimeSpan.FromMilliseconds(320))
+        {
+            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 }
+        };
+        slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+    }
+
+    private void RemoveSplitSlot(SplitNotificationSlot slot, bool drainQueue)
+    {
+        slot.DismissTimer.Stop();
+        slot.PeekTimer?.Stop();
+        _splitSlots.Remove(slot);
+        LeftSplitHost.Children.Remove(slot.RootBorder);
+        RightSplitHost.Children.Remove(slot.RootBorder);
+
+        if (drainQueue && _notifQueue.Count > 0)
+        {
+            var next = _notifQueue.Dequeue();
+            UpdateQueueBadges();
+            AddOrGroupSplitNotification(next);
+            return;
+        }
+
+        ApplyCapsuleChrome();
+        RepositionCentered();
+        UpdateVisibilityState();
+        UpdateAlbumSpinState();
+    }
+
+    private void RefreshAllSplitSlots()
+    {
+        foreach (var slot in _splitSlots)
+        {
+            slot.RootBorder.Background = _currentBgBrush;
+            RenderSplitSlot(slot);
+            RestartSlotDismissTimer(slot);
+        }
+    }
+
+    private void RenderSplitSlot(SplitNotificationSlot slot)
+    {
+        var item = slot.CurrentItem;
+        var icon = item.AppIcon ?? ImageHelper.AppIconBitmap;
+        double topMargin = _settings.IslandTopDropMode ? 4 : 2;
+        slot.RootBorder.Margin = slot.IsLeftSide
+            ? new Thickness(2, topMargin, 8, 2)
+            : new Thickness(8, topMargin, 2, 2);
+        slot.RootBorder.Background = _currentBgBrush;
+        slot.RootBorder.Cursor = _isCtrlHeld ? System.Windows.Input.Cursors.SizeAll : System.Windows.Input.Cursors.Hand;
+
+        if (slot.IsHovered)
+        {
+            // Expanded interactive card in-place
+            slot.RootBorder.Width = double.NaN;
+            slot.RootBorder.Height = double.NaN;
+            slot.RootBorder.MinWidth = 270;
+            slot.RootBorder.MaxWidth = 360;
+            slot.RootBorder.CornerRadius = new CornerRadius(20);
+            slot.RootBorder.Padding = new Thickness(14, 12, 14, 12);
+            slot.ContentHost.Content = BuildSplitExpandedCard(slot, item, icon);
+            return;
+        }
+
+        bool pillMode = slot.IsPeeking ||
+                        string.Equals(_settings.NotificationSplitStyle, "Pill", StringComparison.OrdinalIgnoreCase);
+
+        if (pillMode)
+        {
+            // Compact short pill matching music capsule height (~36px)
+            slot.RootBorder.Width = double.NaN;
+            slot.RootBorder.Height = double.NaN;
+            slot.RootBorder.MinWidth = 120;
+            slot.RootBorder.MaxWidth = 240;
+            slot.RootBorder.CornerRadius = new CornerRadius(18);
+            slot.RootBorder.Padding = new Thickness(10, 6, 12, 6);
+
+            var grid = new System.Windows.Controls.Grid();
+            grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+            grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            grid.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+            var iconBox = CreateRoundedIcon(icon, 22, 6);
+            iconBox.Margin = new Thickness(0, 0, 8, 0);
+            System.Windows.Controls.Grid.SetColumn(iconBox, 0);
+            grid.Children.Add(iconBox);
+
+            string summary = !string.IsNullOrWhiteSpace(item.Title) ? item.Title : item.Body;
+            var txt = new System.Windows.Controls.TextBlock
+            {
+                Text = string.IsNullOrWhiteSpace(summary) ? item.AppName : summary,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xF5, 0xFF, 0xFF, 0xFF)),
+                FontFamily = PrimaryText.FontFamily,
+                FontSize = Math.Clamp(_settings.IslandFontSize, 10, 15),
+                FontWeight = FontWeights.Medium,
+                VerticalAlignment = VerticalAlignment.Center,
+                TextTrimming = TextTrimming.CharacterEllipsis,
+                TextWrapping = TextWrapping.NoWrap
+            };
+            System.Windows.Controls.Grid.SetColumn(txt, 1);
+            grid.Children.Add(txt);
+
+            if (slot.Items.Count > 1)
+            {
+                var badge = CreateCountBadge(slot.Items.Count);
+                badge.Margin = new Thickness(6, 0, 0, 0);
+                System.Windows.Controls.Grid.SetColumn(badge, 2);
+                grid.Children.Add(badge);
+            }
+
+            slot.ContentHost.Content = grid;
+        }
+        else
+        {
+            // Apple Dynamic Island circular mini icon bubble (36x36)
+            slot.RootBorder.Width = 36;
+            slot.RootBorder.Height = 36;
+            slot.RootBorder.MinWidth = 36;
+            slot.RootBorder.MaxWidth = 36;
+            slot.RootBorder.CornerRadius = new CornerRadius(18);
+            slot.RootBorder.Padding = new Thickness(0);
+
+            var grid = new System.Windows.Controls.Grid { Width = 34, Height = 34 };
+            var iconBox = CreateRoundedIcon(icon, 22, 11);
+            iconBox.HorizontalAlignment = System.Windows.HorizontalAlignment.Center;
+            iconBox.VerticalAlignment = VerticalAlignment.Center;
+            grid.Children.Add(iconBox);
+
+            if (slot.Items.Count > 1)
+            {
+                var badge = CreateCountBadge(slot.Items.Count);
+                badge.HorizontalAlignment = System.Windows.HorizontalAlignment.Right;
+                badge.VerticalAlignment = VerticalAlignment.Top;
+                badge.Margin = new Thickness(0, -2, -2, 0);
+                grid.Children.Add(badge);
+            }
+
+            slot.ContentHost.Content = grid;
+        }
+    }
+
+    private System.Windows.Controls.Grid BuildSplitExpandedCard(SplitNotificationSlot slot, IslandNotificationItem item, BitmapImage? icon)
+    {
+        var root = new System.Windows.Controls.Grid();
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+        root.RowDefinitions.Add(new System.Windows.Controls.RowDefinition { Height = GridLength.Auto });
+
+        var header = new System.Windows.Controls.Grid();
+        header.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+        header.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+
+        var iconBox = CreateRoundedIcon(icon, 36, 9);
+        iconBox.Margin = new Thickness(0, 0, 10, 0);
+        iconBox.VerticalAlignment = VerticalAlignment.Center;
+        System.Windows.Controls.Grid.SetColumn(iconBox, 0);
+        header.Children.Add(iconBox);
+
+        var textStack = new System.Windows.Controls.StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        var topRow = new System.Windows.Controls.Grid { Margin = new Thickness(0, 0, 0, 2) };
+        topRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        topRow.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
+
+        var appName = new System.Windows.Controls.TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(item.AppName) ? "系统通知" : item.AppName,
+            Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x8C, 0xFF, 0xFF, 0xFF)),
+            FontSize = 11,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis
+        };
+        System.Windows.Controls.Grid.SetColumn(appName, 0);
+        topRow.Children.Add(appName);
+
+        if (slot.Items.Count > 1)
+        {
+            var idxLabel = new System.Windows.Controls.TextBlock
+            {
+                Text = $"{slot.ActiveIndex + 1}/{slot.Items.Count}",
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xB0, 0xFF, 0xFF, 0xFF)),
+                FontSize = 10.5,
+                Margin = new Thickness(8, 0, 0, 0)
+            };
+            System.Windows.Controls.Grid.SetColumn(idxLabel, 1);
+            topRow.Children.Add(idxLabel);
+        }
+        textStack.Children.Add(topRow);
+
+        textStack.Children.Add(new System.Windows.Controls.TextBlock
+        {
+            Text = string.IsNullOrWhiteSpace(item.Title) ? item.AppName : item.Title,
+            Foreground = System.Windows.Media.Brushes.White,
+            FontSize = 13,
+            FontWeight = FontWeights.SemiBold,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            TextWrapping = TextWrapping.NoWrap
+        });
+
+        if (!string.IsNullOrWhiteSpace(item.Body))
+        {
+            textStack.Children.Add(new System.Windows.Controls.TextBlock
+            {
+                Text = item.Body,
+                Foreground = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF)),
+                FontSize = 11.5,
+                Margin = new Thickness(0, 2, 0, 0),
+                MaxHeight = 52,
+                TextWrapping = TextWrapping.Wrap,
+                TextTrimming = TextTrimming.CharacterEllipsis
+            });
+        }
+
+        System.Windows.Controls.Grid.SetColumn(textStack, 1);
+        header.Children.Add(textStack);
+        System.Windows.Controls.Grid.SetRow(header, 0);
+        root.Children.Add(header);
+
+        // Action Bar
+        var actions = new System.Windows.Controls.StackPanel
+        {
+            Orientation = System.Windows.Controls.Orientation.Horizontal,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Right,
+            Margin = new Thickness(0, 10, 0, 0)
+        };
+
+        if (!item.IsDemo)
+        {
+            var openBtn = new System.Windows.Controls.Button
+            {
+                Content = "打开应用",
+                Style = (Style)FindResource("NotifPrimaryActionButton"),
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            openBtn.Click += (_, e) =>
+            {
+                e.Handled = true;
+                NotificationService.TryActivateSourceApp(item);
+                RemoveSplitSlot(slot, drainQueue: true);
+            };
+            actions.Children.Add(openBtn);
+        }
+
+        var copyBtn = new System.Windows.Controls.Button
+        {
+            Content = "复制内容",
+            Style = (Style)FindResource("NotifActionButton"),
+            Margin = new Thickness(0, 0, 6, 0)
+        };
+        copyBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            CopyNotificationText(item, copyBtn);
+        };
+        actions.Children.Add(copyBtn);
+
+        if (slot.Items.Count > 1)
+        {
+            var switchBtn = new System.Windows.Controls.Button
+            {
+                Content = "切换",
+                Style = (Style)FindResource("NotifActionButton"),
+                Margin = new Thickness(0, 0, 6, 0)
+            };
+            switchBtn.Click += (_, e) =>
+            {
+                e.Handled = true;
+                slot.ActiveIndex = (slot.ActiveIndex + 1) % slot.Items.Count;
+                RenderSplitSlot(slot);
+            };
+            actions.Children.Add(switchBtn);
+        }
+
+        var closeBtn = new System.Windows.Controls.Button
+        {
+            Content = "关闭",
+            Style = (Style)FindResource("NotifActionButton")
+        };
+        closeBtn.Click += (_, e) =>
+        {
+            e.Handled = true;
+            RemoveSplitSlot(slot, drainQueue: true);
+        };
+        actions.Children.Add(closeBtn);
+
+        System.Windows.Controls.Grid.SetRow(actions, 1);
+        root.Children.Add(actions);
+        return root;
+    }
+
+    private static System.Windows.Controls.Border CreateRoundedIcon(BitmapImage? icon, double size, double radius)
+    {
+        var img = new System.Windows.Controls.Image
+        {
+            Source = icon,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.UniformToFill
+        };
+        RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.HighQuality);
+        return new System.Windows.Controls.Border
+        {
+            Width = size,
+            Height = size,
+            CornerRadius = new CornerRadius(radius),
+            Background = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x20, 0xFF, 0xFF, 0xFF)),
+            ClipToBounds = true,
+            Child = img
+        };
+    }
+
+    private static System.Windows.Controls.Border CreateCountBadge(int count) => new()
+    {
+        Background = new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1D, 0xB9, 0x54)),
+        CornerRadius = new CornerRadius(7),
+        Padding = new Thickness(4, 0, 4, 0),
+        MinWidth = 14,
+        Height = 14,
+        Child = new System.Windows.Controls.TextBlock
+        {
+            Text = count > 9 ? "9+" : count.ToString(),
+            Foreground = System.Windows.Media.Brushes.Black,
+            FontSize = 9.5,
+            FontWeight = FontWeights.Bold,
+            HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center
+        }
+    };
+
+    private static void CopyNotificationText(IslandNotificationItem item, System.Windows.Controls.Button btn)
+    {
+        try
+        {
+            string text = !string.IsNullOrWhiteSpace(item.Title) && !string.IsNullOrWhiteSpace(item.Body)
+                ? $"{item.Title}\r\n{item.Body}"
+                : (!string.IsNullOrWhiteSpace(item.Title) ? item.Title : item.Body);
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                System.Windows.Clipboard.SetText(text);
+                btn.Content = "已复制 ✓";
+            }
+        }
+        catch { }
     }
 
     private void UpdateQueueBadges()
     {
         int count = _notifQueue.Count;
-        bool show = _isShowingNotification && count > 0;
+        bool show = _isShowingCenterNotification && count > 0;
         string text = $"+{count}";
         NotifQueueBadge.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         NotifQueueText.Text = text;
         NotifCompactQueueBadge.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         NotifCompactQueueText.Text = text;
+        BtnNotifNext.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private void RestartNotificationTimer()
+    private void RestartCenterNotificationTimer()
     {
         _notifDismissTimer.Stop();
+        if (_settings.NotificationPersistent) return;
         double seconds = Math.Clamp(_settings.NotificationDurationSeconds, 2.0, 15.0);
         _notifDismissTimer.Interval = TimeSpan.FromSeconds(seconds);
         _notifDismissTimer.Start();
@@ -304,10 +887,10 @@ public partial class DynamicIslandWindow : Window
     private void NotifDismissTimer_Tick(object? sender, EventArgs e)
     {
         _notifDismissTimer.Stop();
-        DismissCurrentNotification();
+        DismissCenterNotification();
     }
 
-    private void DismissCurrentNotification()
+    private void DismissCenterNotification()
     {
         _notifDismissTimer.Stop();
         _notifTimerPaused = false;
@@ -315,12 +898,14 @@ public partial class DynamicIslandWindow : Window
         if (_notifQueue.Count > 0)
         {
             var next = _notifQueue.Dequeue();
-            ShowNotificationInternal(next);
+            ShowCenterNotificationInternal(next);
             return;
         }
 
-        _isShowingNotification = false;
+        _isShowingCenterNotification = false;
+        _isNotifHovered = false;
         _activeNotification = null;
+        CenterNotifSlot.Visibility = Visibility.Collapsed;
         NotificationCardPanel.Visibility = Visibility.Collapsed;
         NotificationCompactPanel.Visibility = Visibility.Collapsed;
         LyricsContentGrid.Visibility = Visibility.Visible;
@@ -340,6 +925,7 @@ public partial class DynamicIslandWindow : Window
         {
             _isCtrlHeld = ctrl;
             ApplyCapsuleChrome();
+            RefreshAllSplitSlots();
             UpdateVisibilityState();
         }
 
@@ -348,7 +934,7 @@ public partial class DynamicIslandWindow : Window
         {
             _isCursorOver = over;
 
-            if (_isShowingNotification && _settings.NotificationPauseOnHover)
+            if (_isShowingCenterNotification && (_settings.NotificationPauseOnHover || IsHoverExpandStyle()))
             {
                 if (over)
                 {
@@ -358,21 +944,50 @@ public partial class DynamicIslandWindow : Window
                 else if (_notifTimerPaused)
                 {
                     _notifTimerPaused = false;
-                    RestartNotificationTimer();
+                    RestartCenterNotificationTimer();
                 }
             }
 
             UpdateVisibilityState();
         }
+
+        if (_isShowingCenterNotification && _activeNotification is not null)
+        {
+            bool notifOver = Capsule.IsMouseOver || (_isNotifHovered && over);
+            if (notifOver != _isNotifHovered)
+            {
+                _isNotifHovered = notifOver;
+                if (IsHoverExpandStyle())
+                {
+                    ApplyCenterNotificationContent(_activeNotification);
+                    ApplyCapsuleChrome();
+                    RepositionCentered();
+                    if (notifOver)
+                    {
+                        var expandFade = new DoubleAnimation(0.35, 1.0, TimeSpan.FromMilliseconds(200))
+                        {
+                            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+                        };
+                        NotificationCardPanel.BeginAnimation(OpacityProperty, expandFade);
+                    }
+                }
+            }
+        }
     }
+
+    private bool IsHoverExpandStyle() =>
+        !string.Equals(_settings.NotificationStyle, "Card", StringComparison.OrdinalIgnoreCase) &&
+        !string.Equals(_settings.NotificationStyle, "Compact", StringComparison.OrdinalIgnoreCase);
 
     private void UpdateVisibilityState()
     {
         bool shouldHide;
-        if (_isShowingNotification)
+        if (HasAnyNotification)
         {
+            bool anySlotHovered = _splitSlots.Any(s => s.IsHovered);
+            bool keepVisibleOnHover = _settings.NotificationPauseOnHover || IsHoverExpandStyle() || _splitSlots.Count > 0 || anySlotHovered;
             bool hideByHover = !_isCtrlHeld && _settings.IslandLocked &&
-                               _settings.IslandHideOnHover && !_settings.NotificationPauseOnHover &&
+                               _settings.IslandHideOnHover && !keepVisibleOnHover &&
                                _isCursorOver;
             shouldHide = hideByHover;
         }
@@ -418,9 +1033,24 @@ public partial class DynamicIslandWindow : Window
     public void RepositionCentered()
     {
         var screenWidth = SystemParameters.PrimaryScreenWidth;
-        double targetLeft = (screenWidth - ActualWidth) / 2.0 + _settings.IslandHorizontalOffset;
+        double targetLeft;
+        if (_splitSlots.Count > 0 && MainIslandGroup.Visibility == Visibility.Visible)
+        {
+            double scale = CapsuleScale.ScaleX;
+            double mainW = MainIslandGroup.ActualWidth * scale;
+            double leftW = LeftSplitHost.ActualWidth * scale;
+            double mainLeft = (screenWidth - mainW) / 2.0 + _settings.IslandHorizontalOffset;
+            targetLeft = mainLeft - leftW;
+        }
+        else
+        {
+            targetLeft = (screenWidth - ActualWidth) / 2.0 + _settings.IslandHorizontalOffset;
+        }
+
         Left = Math.Clamp(targetLeft, 0, Math.Max(0, screenWidth - ActualWidth));
-        Top = _settings.IslandTopDropMode ? 0.0 : Math.Max(0, _settings.IslandTopOffset);
+        Top = _settings.IslandTopDropMode
+            ? 0.0
+            : Math.Clamp(_settings.IslandTopOffset, 0, Math.Max(0, SystemParameters.PrimaryScreenHeight - ActualHeight));
     }
 
     public void UpdateTrack(TrackInfo? track)
@@ -435,6 +1065,8 @@ public partial class DynamicIslandWindow : Window
     {
         _isPlaying = isPlaying;
         PlayPauseBtn.Content = isPlaying ? "⏸" : "▶";
+        ApplyCapsuleChrome();
+        RepositionCentered();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
     }
@@ -487,7 +1119,7 @@ public partial class DynamicIslandWindow : Window
 
     private void Window_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e)
     {
-        if (!_isShowingNotification && !_settings.IslandHideOnHover && _settings.IslandLocked && !_isVisuallyHidden)
+        if (!_isShowingCenterNotification && !_settings.IslandHideOnHover && _settings.IslandLocked && !_isVisuallyHidden)
         {
             ControlsPanel.Visibility = Visibility.Visible;
         }
@@ -500,36 +1132,11 @@ public partial class DynamicIslandWindow : Window
 
     private void Capsule_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        bool canDrag = !_settings.IslandLocked || Win32Helper.IsCtrlKeyDown();
-        if (canDrag)
-        {
-            try
-            {
-                DragMove();
-                var screenWidth = SystemParameters.PrimaryScreenWidth;
-                _settings.IslandHorizontalOffset = Left - (screenWidth - ActualWidth) / 2.0;
-                if (_settings.IslandTopDropMode)
-                {
-                    Top = 0.0;
-                }
-                else
-                {
-                    _settings.IslandTopOffset = Math.Max(0, Top);
-                }
-                SettingsChanged?.Invoke();
-            }
-            catch { }
-            return;
-        }
+        if (TryHandleDragMove()) return;
 
-        if (_isShowingNotification)
+        if (_isShowingCenterNotification)
         {
-            var item = _activeNotification;
-            if (item is not null && _settings.NotificationClickToOpen && !item.IsDemo)
-            {
-                NotificationService.TryActivateSourceApp(item);
-            }
-            DismissCurrentNotification();
+            ActivateAndDismissCenterNotification();
             return;
         }
 
@@ -539,13 +1146,84 @@ public partial class DynamicIslandWindow : Window
         }
     }
 
+    private bool TryHandleDragMove()
+    {
+        bool canDrag = !_settings.IslandLocked || Win32Helper.IsCtrlKeyDown();
+        if (!canDrag) return false;
+
+        try
+        {
+            DragMove();
+            var screenWidth = SystemParameters.PrimaryScreenWidth;
+            if (_splitSlots.Count > 0 && MainIslandGroup.Visibility == Visibility.Visible)
+            {
+                double scale = CapsuleScale.ScaleX;
+                double mainW = MainIslandGroup.ActualWidth * scale;
+                double leftW = LeftSplitHost.ActualWidth * scale;
+                double mainLeft = Left + leftW;
+                _settings.IslandHorizontalOffset = mainLeft - (screenWidth - mainW) / 2.0;
+            }
+            else
+            {
+                _settings.IslandHorizontalOffset = Left - (screenWidth - ActualWidth) / 2.0;
+            }
+
+            if (_settings.IslandTopDropMode)
+            {
+                Top = 0.0;
+            }
+            else
+            {
+                _settings.IslandTopOffset = Math.Max(0, Top);
+            }
+            SettingsChanged?.Invoke();
+        }
+        catch { }
+        return true;
+    }
+
+    private void ActivateAndDismissCenterNotification()
+    {
+        var item = _activeNotification;
+        if (item is not null && _settings.NotificationClickToOpen && !item.IsDemo)
+        {
+            NotificationService.TryActivateSourceApp(item);
+        }
+        DismissCenterNotification();
+    }
+
     private void Capsule_MouseRightButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_isShowingNotification)
+        if (_isShowingCenterNotification)
         {
-            DismissCurrentNotification();
+            DismissCenterNotification();
             e.Handled = true;
         }
+    }
+
+    private void NotifOpen_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        ActivateAndDismissCenterNotification();
+    }
+
+    private void NotifCopy_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        if (_activeNotification is null) return;
+        CopyNotificationText(_activeNotification, BtnNotifCopy);
+    }
+
+    private void NotifNext_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        DismissCenterNotification();
+    }
+
+    private void NotifDismiss_Click(object sender, RoutedEventArgs e)
+    {
+        e.Handled = true;
+        DismissCenterNotification();
     }
 
     private void Prev_Click(object sender, RoutedEventArgs e) => PreviousRequested?.Invoke();

@@ -39,6 +39,51 @@
                 </Setter.Value>
             </Setter>
         </Style>
+
+        <Style x:Key="NotifActionButton" TargetType="Button">
+            <Setter Property="Background" Value="#1EFFFFFF"/>
+            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontFamily" Value="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#36FFFFFF"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="NotifPrimaryActionButton" TargetType="Button" BasedOn="{StaticResource NotifActionButton}">
+            <Setter Property="Background" Value="#331DB954"/>
+            <Setter Property="Foreground" Value="#FF6EE798"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#551DB954"/>
+                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
 
     <Grid x:Name="DropRoot" RenderTransformOrigin="0.5,0">
@@ -55,227 +100,288 @@
             <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
 
-        <!-- Left concave liquid fillet seamlessly fusing with screen top edge -->
-        <Path x:Name="LeftFillet"
-              Grid.Column="0"
-              Width="16" Height="16"
-              VerticalAlignment="Top"
-              Fill="#F20B0C10"
-              Data="M 0,0 L 16,0 L 16,16 C 16,7.16 8.84,0 0,0 Z"/>
+        <!-- Left Split Notification Bubbles Host -->
+        <StackPanel x:Name="LeftSplitHost"
+                    Grid.Column="0"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Top"/>
 
-        <!-- Main Waterdrop / Capsule Body -->
-        <Border x:Name="Capsule"
-                Grid.Column="1"
-                Margin="0"
-                CornerRadius="0,0,22,22"
-                Background="#F20B0C10"
-                BorderBrush="Transparent"
-                BorderThickness="0"
-                Padding="14,5,14,8"
-                MinWidth="160"
-                MaxWidth="460"
-                MouseLeftButtonDown="Capsule_MouseLeftButtonDown"
-                MouseRightButtonUp="Capsule_MouseRightButtonUp">
+        <!-- Main Island Group (Lyrics Capsule or Standalone Center Notification) -->
+        <Grid x:Name="MainIslandGroup" Grid.Column="1" VerticalAlignment="Top">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
 
-            <Grid>
-                <!-- Lyrics Mode Content -->
-                <Grid x:Name="LyricsContentGrid">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+            <!-- Left concave liquid fillet seamlessly fusing with screen top edge -->
+            <Path x:Name="LeftFillet"
+                  Grid.Column="0"
+                  Width="16" Height="16"
+                  VerticalAlignment="Top"
+                  Fill="#F20B0C10"
+                  Data="M 0,0 L 16,0 L 16,16 C 16,7.16 8.84,0 0,0 Z"/>
 
-                    <!-- Circular Album Art / Project Icon Fallback -->
-                    <Border x:Name="AlbumContainer"
-                            Grid.Column="0"
-                            Width="24" Height="24"
-                            CornerRadius="12"
-                            Background="#22FFFFFF"
-                            VerticalAlignment="Center"
-                            Margin="0,0,10,0">
-                        <Grid>
-                            <Image x:Name="FallbackAppIcon"
-                                   Source="pack://application:,,,/Assets/icon.png"
-                                   Width="24" Height="24"
-                                   Stretch="UniformToFill"
-                                   RenderOptions.BitmapScalingMode="HighQuality">
-                                <Image.Clip>
-                                    <EllipseGeometry Center="12,12" RadiusX="12" RadiusY="12"/>
-                                </Image.Clip>
-                            </Image>
-                            <Image x:Name="AlbumImage"
-                                   Width="24" Height="24"
-                                   Stretch="UniformToFill"
-                                   RenderTransformOrigin="0.5,0.5"
-                                   RenderOptions.BitmapScalingMode="HighQuality">
-                                <Image.Clip>
-                                    <EllipseGeometry Center="12,12" RadiusX="12" RadiusY="12"/>
-                                </Image.Clip>
-                                <Image.RenderTransform>
-                                    <RotateTransform x:Name="AlbumRotate" Angle="0"/>
-                                </Image.RenderTransform>
-                            </Image>
-                        </Grid>
-                    </Border>
+            <!-- Main Waterdrop / Capsule Body -->
+            <Border x:Name="Capsule"
+                    Grid.Column="1"
+                    Margin="0"
+                    CornerRadius="0,0,22,22"
+                    Background="#F20B0C10"
+                    BorderBrush="Transparent"
+                    BorderThickness="0"
+                    Padding="14,5,14,8"
+                    MinWidth="160"
+                    MaxWidth="460"
+                    MouseLeftButtonDown="Capsule_MouseLeftButtonDown"
+                    MouseRightButtonUp="Capsule_MouseRightButtonUp">
 
-                    <!-- Lyrics -->
-                    <StackPanel x:Name="LyricPanel"
-                                Grid.Column="1"
-                                VerticalAlignment="Center">
-                        <TextBlock x:Name="PrimaryText"
-                                   Text="等待播放..."
-                                   Foreground="#F5FFFFFF"
-                                   FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
-                                   FontSize="13"
-                                   FontWeight="Medium"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap"/>
-                        <TextBlock x:Name="TranslationText"
-                                   Text=""
-                                   Foreground="#99FFFFFF"
-                                   FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
-                                   FontSize="10.5"
-                                   Visibility="Collapsed"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap"/>
-                    </StackPanel>
+                <Grid>
+                    <!-- Lyrics Mode Content -->
+                    <Grid x:Name="LyricsContentGrid">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <!-- Hover Controls (shown only when HideOnHover is disabled) -->
-                    <StackPanel x:Name="ControlsPanel"
-                                Grid.Column="2"
-                                Orientation="Horizontal"
+                        <!-- Circular Album Art / Project Icon Fallback -->
+                        <Border x:Name="AlbumContainer"
+                                Grid.Column="0"
+                                Width="24" Height="24"
+                                CornerRadius="12"
+                                Background="#22FFFFFF"
                                 VerticalAlignment="Center"
-                                Margin="10,0,0,0"
-                                Visibility="Collapsed">
-                        <Button Content="⏮" Style="{StaticResource IslandIconButton}" ToolTip="上一首" Click="Prev_Click"/>
-                        <Button x:Name="PlayPauseBtn" Content="⏸" Style="{StaticResource IslandIconButton}" ToolTip="播放/暂停" Click="PlayPause_Click"/>
-                        <Button Content="⏭" Style="{StaticResource IslandIconButton}" ToolTip="下一首" Click="Next_Click"/>
-                        <Button Content="⛶" Style="{StaticResource IslandIconButton}" ToolTip="全屏歌词" Click="Fullscreen_Click" Margin="2,0,0,0"/>
-                    </StackPanel>
-                </Grid>
+                                Margin="0,0,10,0">
+                            <Grid>
+                                <Image x:Name="FallbackAppIcon"
+                                       Source="pack://application:,,,/Assets/icon.png"
+                                       Width="24" Height="24"
+                                       Stretch="UniformToFill"
+                                       RenderOptions.BitmapScalingMode="HighQuality">
+                                    <Image.Clip>
+                                        <EllipseGeometry Center="12,12" RadiusX="12" RadiusY="12"/>
+                                    </Image.Clip>
+                                </Image>
+                                <Image x:Name="AlbumImage"
+                                       Width="24" Height="24"
+                                       Stretch="UniformToFill"
+                                       RenderTransformOrigin="0.5,0.5"
+                                       RenderOptions.BitmapScalingMode="HighQuality">
+                                    <Image.Clip>
+                                        <EllipseGeometry Center="12,12" RadiusX="12" RadiusY="12"/>
+                                    </Image.Clip>
+                                    <Image.RenderTransform>
+                                        <RotateTransform x:Name="AlbumRotate" Angle="0"/>
+                                    </Image.RenderTransform>
+                                </Image>
+                            </Grid>
+                        </Border>
 
-                <!-- Notification Mode: Apple Dynamic Island Expanded Card -->
-                <Grid x:Name="NotificationCardPanel" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
-
-                    <Border Grid.Column="0"
-                            Width="38" Height="38"
-                            CornerRadius="10"
-                            Background="#1FFFFFFF"
-                            VerticalAlignment="Center"
-                            Margin="0,0,12,0"
-                            ClipToBounds="True">
-                        <Image x:Name="NotifCardIcon"
-                               Width="38" Height="38"
-                               Stretch="UniformToFill"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                    </Border>
-
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <Grid Margin="0,0,0,2">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="Auto"/>
-                            </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="NotifAppNameText"
-                                       Grid.Column="0"
-                                       Foreground="#8CFFFFFF"
-                                       FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
-                                       FontSize="11"
-                                       FontWeight="SemiBold"
+                        <!-- Lyrics -->
+                        <StackPanel x:Name="LyricPanel"
+                                    Grid.Column="1"
+                                    VerticalAlignment="Center">
+                            <TextBlock x:Name="PrimaryText"
+                                       Text="等待播放..."
+                                       Foreground="#F5FFFFFF"
+                                       FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
+                                       FontSize="13"
+                                       FontWeight="Medium"
                                        TextTrimming="CharacterEllipsis"
                                        TextWrapping="NoWrap"/>
-                            <Border x:Name="NotifQueueBadge"
-                                    Grid.Column="1"
-                                    Background="#2AFFFFFF"
-                                    CornerRadius="7"
-                                    Padding="5,1"
-                                    Margin="8,0,0,0"
+                            <TextBlock x:Name="TranslationText"
+                                       Text=""
+                                       Foreground="#99FFFFFF"
+                                       FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+                                       FontSize="10.5"
+                                       Visibility="Collapsed"
+                                       TextTrimming="CharacterEllipsis"
+                                       TextWrapping="NoWrap"/>
+                        </StackPanel>
+
+                        <!-- Hover Controls (shown only when HideOnHover is disabled) -->
+                        <StackPanel x:Name="ControlsPanel"
+                                    Grid.Column="2"
+                                    Orientation="Horizontal"
+                                    VerticalAlignment="Center"
+                                    Margin="10,0,0,0"
                                     Visibility="Collapsed">
-                                <TextBlock x:Name="NotifQueueText"
-                                           Foreground="#D8FFFFFF"
-                                           FontSize="10"
-                                           FontWeight="SemiBold"/>
-                            </Border>
+                            <Button Content="⏮" Style="{StaticResource IslandIconButton}" ToolTip="上一首" Click="Prev_Click"/>
+                            <Button x:Name="PlayPauseBtn" Content="⏸" Style="{StaticResource IslandIconButton}" ToolTip="播放/暂停" Click="PlayPause_Click"/>
+                            <Button Content="⏭" Style="{StaticResource IslandIconButton}" ToolTip="下一首" Click="Next_Click"/>
+                            <Button Content="⛶" Style="{StaticResource IslandIconButton}" ToolTip="全屏歌词" Click="Fullscreen_Click" Margin="2,0,0,0"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Standalone Center Notification Slot (used when no music is playing) -->
+                    <ContentControl x:Name="CenterNotifSlot" Visibility="Collapsed">
+                        <Grid x:Name="NotificationContentRoot">
+                            <!-- Notification Mode: Apple Dynamic Island Expanded Card -->
+                            <Grid x:Name="NotificationCardPanel" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <Grid Grid.Row="0">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Border Grid.Column="0"
+                                            Width="38" Height="38"
+                                            CornerRadius="10"
+                                            Background="#1FFFFFFF"
+                                            VerticalAlignment="Center"
+                                            Margin="0,0,12,0"
+                                            ClipToBounds="True">
+                                        <Image x:Name="NotifCardIcon"
+                                               Width="38" Height="38"
+                                               Stretch="UniformToFill"
+                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                    </Border>
+
+                                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                        <Grid Margin="0,0,0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="NotifAppNameText"
+                                                       Grid.Column="0"
+                                                       Foreground="#8CFFFFFF"
+                                                       FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       TextWrapping="NoWrap"/>
+                                            <Border x:Name="NotifQueueBadge"
+                                                    Grid.Column="1"
+                                                    Background="#2AFFFFFF"
+                                                    CornerRadius="7"
+                                                    Padding="5,1"
+                                                    Margin="8,0,0,0"
+                                                    Visibility="Collapsed">
+                                                <TextBlock x:Name="NotifQueueText"
+                                                           Foreground="#D8FFFFFF"
+                                                           FontSize="10"
+                                                           FontWeight="SemiBold"/>
+                                            </Border>
+                                        </Grid>
+
+                                        <TextBlock x:Name="NotifTitleText"
+                                                   Foreground="#FFFFFFFF"
+                                                   FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   TextWrapping="NoWrap"/>
+
+                                        <TextBlock x:Name="NotifBodyText"
+                                                   Foreground="#CCFFFFFF"
+                                                   FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+                                                   FontSize="12"
+                                                   Margin="0,2,0,0"
+                                                   MaxHeight="54"
+                                                   TextWrapping="Wrap"
+                                                   TextTrimming="CharacterEllipsis"/>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Interactive Notification Action Bar -->
+                                <StackPanel x:Name="NotifActionBar"
+                                            Grid.Row="1"
+                                            Orientation="Horizontal"
+                                            HorizontalAlignment="Right"
+                                            Margin="0,10,0,0">
+                                    <Button x:Name="BtnNotifOpen"
+                                            Content="打开应用"
+                                            Style="{StaticResource NotifPrimaryActionButton}"
+                                            Margin="0,0,6,0"
+                                            Click="NotifOpen_Click"/>
+                                    <Button x:Name="BtnNotifCopy"
+                                            Content="复制内容"
+                                            Style="{StaticResource NotifActionButton}"
+                                            Margin="0,0,6,0"
+                                            Click="NotifCopy_Click"/>
+                                    <Button x:Name="BtnNotifNext"
+                                            Content="下一条"
+                                            Style="{StaticResource NotifActionButton}"
+                                            Margin="0,0,6,0"
+                                            Visibility="Collapsed"
+                                            Click="NotifNext_Click"/>
+                                    <Button x:Name="BtnNotifDismiss"
+                                            Content="关闭"
+                                            Style="{StaticResource NotifActionButton}"
+                                            Click="NotifDismiss_Click"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <!-- Notification Mode: Compact Single-Line Capsule -->
+                            <Grid x:Name="NotificationCompactPanel" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0"
+                                        Width="24" Height="24"
+                                        CornerRadius="7"
+                                        Background="#1FFFFFFF"
+                                        VerticalAlignment="Center"
+                                        Margin="0,0,10,0"
+                                        ClipToBounds="True">
+                                    <Image x:Name="NotifCompactIcon"
+                                           Width="24" Height="24"
+                                           Stretch="UniformToFill"
+                                           RenderOptions.BitmapScalingMode="HighQuality"/>
+                                </Border>
+
+                                <TextBlock x:Name="NotifCompactText"
+                                           Grid.Column="1"
+                                           VerticalAlignment="Center"
+                                           Foreground="#F5FFFFFF"
+                                           FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
+                                           FontSize="13"
+                                           FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis"
+                                           TextWrapping="NoWrap"/>
+
+                                <Border x:Name="NotifCompactQueueBadge"
+                                        Grid.Column="2"
+                                        Background="#2AFFFFFF"
+                                        CornerRadius="7"
+                                        Padding="5,1"
+                                        Margin="8,0,0,0"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed">
+                                    <TextBlock x:Name="NotifCompactQueueText"
+                                               Foreground="#D8FFFFFF"
+                                               FontSize="10"
+                                               FontWeight="SemiBold"/>
+                                </Border>
+                            </Grid>
                         </Grid>
-
-                        <TextBlock x:Name="NotifTitleText"
-                                   Foreground="#FFFFFFFF"
-                                   FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
-                                   FontSize="13.5"
-                                   FontWeight="SemiBold"
-                                   TextTrimming="CharacterEllipsis"
-                                   TextWrapping="NoWrap"/>
-
-                        <TextBlock x:Name="NotifBodyText"
-                                   Foreground="#CCFFFFFF"
-                                   FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
-                                   FontSize="12"
-                                   Margin="0,2,0,0"
-                                   MaxHeight="36"
-                                   TextWrapping="Wrap"
-                                   TextTrimming="CharacterEllipsis"/>
-                    </StackPanel>
+                    </ContentControl>
                 </Grid>
+            </Border>
 
-                <!-- Notification Mode: Compact Single-Line Capsule -->
-                <Grid x:Name="NotificationCompactPanel" Visibility="Collapsed">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
+            <!-- Right concave liquid fillet seamlessly fusing with screen top edge -->
+            <Path x:Name="RightFillet"
+                  Grid.Column="2"
+                  Width="16" Height="16"
+                  VerticalAlignment="Top"
+                  Fill="#F20B0C10"
+                  Data="M 0,0 L 16,0 C 7.16,0 0,7.16 0,16 Z"/>
+        </Grid>
 
-                    <Border Grid.Column="0"
-                            Width="24" Height="24"
-                            CornerRadius="7"
-                            Background="#1FFFFFFF"
-                            VerticalAlignment="Center"
-                            Margin="0,0,10,0"
-                            ClipToBounds="True">
-                        <Image x:Name="NotifCompactIcon"
-                               Width="24" Height="24"
-                               Stretch="UniformToFill"
-                               RenderOptions.BitmapScalingMode="HighQuality"/>
-                    </Border>
-
-                    <TextBlock x:Name="NotifCompactText"
-                               Grid.Column="1"
-                               VerticalAlignment="Center"
-                               Foreground="#F5FFFFFF"
-                               FontFamily="Segoe UI Variable Display, Microsoft YaHei UI, Segoe UI"
-                               FontSize="13"
-                               FontWeight="Medium"
-                               TextTrimming="CharacterEllipsis"
-                               TextWrapping="NoWrap"/>
-
-                    <Border x:Name="NotifCompactQueueBadge"
-                            Grid.Column="2"
-                            Background="#2AFFFFFF"
-                            CornerRadius="7"
-                            Padding="5,1"
-                            Margin="8,0,0,0"
-                            VerticalAlignment="Center"
-                            Visibility="Collapsed">
-                        <TextBlock x:Name="NotifCompactQueueText"
-                                   Foreground="#D8FFFFFF"
-                                   FontSize="10"
-                                   FontWeight="SemiBold"/>
-                    </Border>
-                </Grid>
-            </Grid>
-        </Border>
-
-        <!-- Right concave liquid fillet seamlessly fusing with screen top edge -->
-        <Path x:Name="RightFillet"
-              Grid.Column="2"
-              Width="16" Height="16"
-              VerticalAlignment="Top"
-              Fill="#F20B0C10"
-              Data="M 0,0 L 16,0 C 7.16,0 0,7.16 0,16 Z"/>
+        <!-- Right Split Notification Bubbles Host -->
+        <StackPanel x:Name="RightSplitHost"
+                    Grid.Column="2"
+                    Orientation="Horizontal"
+                    VerticalAlignment="Top"/>
     </Grid>
 </Window>

@@ -100,6 +100,20 @@ public partial class App : System.Windows.Application
             await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
         }
 
+        if (!_settings.HasShownCtrlDragTip && _settings.ShowDynamicIsland)
+        {
+            _settings.HasShownCtrlDragTip = true;
+            SaveSettings();
+            _ = Task.Delay(2200).ContinueWith(_ => Dispatcher.BeginInvoke(() =>
+            {
+                if (!_settings.ShowFullscreenLyrics && _settings.ShowDynamicIsland)
+                {
+                    EnsureIslandWindow();
+                    _islandWindow?.EnqueueNotification(NotificationService.CreateCtrlDragTipNotification());
+                }
+            }));
+        }
+
         _spotifyWatchTimer = new DispatcherTimer
         {
             Interval = TimeSpan.FromSeconds(2)
@@ -393,7 +407,11 @@ public partial class App : System.Windows.Application
         _islandWindow.NextRequested += () => _ = _smtc?.NextAsync();
         _islandWindow.PreviousRequested += () => _ = _smtc?.PreviousAsync();
         _islandWindow.FullscreenRequested += ToggleFullscreen;
-        _islandWindow.SettingsChanged += SaveSettings;
+        _islandWindow.SettingsChanged += () =>
+        {
+            SaveSettings();
+            _settingsWindow?.SyncIslandPositionFromModel();
+        };
         _islandWindow.Show();
     }
 
