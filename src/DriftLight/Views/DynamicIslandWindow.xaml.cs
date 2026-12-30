@@ -335,11 +335,13 @@ public partial class DynamicIslandWindow : Window
 
         ForceVisibleTopmost();
 
-        var springSlide = new DoubleAnimation(_settings.IslandTopDropMode ? -24.0 : -16.0, 0.0, TimeSpan.FromMilliseconds(340))
+        var (amp, _, _, _) = GetJellyParams();
+        var springSlide = new DoubleAnimation(_settings.IslandTopDropMode ? -24.0 : -16.0, 0.0, TimeSpan.FromMilliseconds(380))
         {
-            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 }
+            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 + amp }
         };
         DropSlide.BeginAnimation(TranslateTransform.YProperty, springSlide);
+        PlayJellySpring(CapsuleJellyScale, 1.0 - amp * 1.45, 1.0 - amp * 1.95, 1.05);
 
         RestartCenterNotificationTimer();
         UpdateAlbumSpinState();
@@ -424,9 +426,13 @@ public partial class DynamicIslandWindow : Window
                 }
                 RenderSplitSlot(existing);
                 RestartSlotDismissTimer(existing);
-                AnimateSlotSplitIn(existing);
                 ForceVisibleTopmost();
-                RepositionCentered();
+                var (amp, _, _, _) = GetJellyParams();
+                existing.IsAnimatingMitosis = false;
+                existing.OuterContainer.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+                PlayJellySpring(existing.ScaleTransform, 1.0 + amp * 1.35, 1.0 - amp * 1.05, 0.85);
+                PlayMainCapsuleJellyReaction(0.40);
+                ScheduleReposition();
                 return;
             }
         }
@@ -533,6 +539,7 @@ public partial class DynamicIslandWindow : Window
             int delta = e.Delta < 0 ? 1 : -1;
             slot.ActiveIndex = (slot.ActiveIndex + delta + slot.Items.Count) % slot.Items.Count;
             RenderSplitSlot(slot);
+            PlayMessageSwitchPulse(slot);
             e.Handled = true;
         };
         outer.MouseLeftButtonDown += (_, e) =>
@@ -570,6 +577,7 @@ public partial class DynamicIslandWindow : Window
         ForceVisibleTopmost();
         ScheduleReposition();
         AnimateSlotSplitIn(slot);
+        PlayMainCapsuleJellyReaction(0.70);
     }
 
     private void ScheduleReposition()
@@ -633,19 +641,65 @@ public partial class DynamicIslandWindow : Window
 
             RenderSplitSlot(slot);
             ScheduleReposition();
+            slot.IsAnimatingMitosis = false;
+            var (amp, _, _, _) = GetJellyParams();
             if (hovered)
             {
-                var fade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(180))
+                slot.OuterContainer.RenderTransformOrigin = new System.Windows.Point(0.5, 0.0);
+                PlayJellySpring(slot.ScaleTransform, 1.0 - amp * 1.25, 1.0 - amp * 2.15, 1.0);
+                var fade = new DoubleAnimation(0.45, 1.0, TimeSpan.FromMilliseconds(180))
                 {
                     EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                 };
                 slot.ContentHost.BeginAnimation(OpacityProperty, fade);
+            }
+            else
+            {
+                slot.OuterContainer.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
+                PlayJellySpring(slot.ScaleTransform, 1.0 + amp * 1.05, 1.0 + amp * 0.72, 0.85);
             }
         }
         finally
         {
             _isHandlingSlotHover = false;
         }
+    }
+
+    private (double Amp, int Oscillations, double Springiness, double BaseDurationMs) GetJellyParams() =>
+        _settings.JellyBounceLevel?.ToLowerInvariant() switch
+        {
+            "soft" => (0.07, 1, 5.5, 360.0),
+            "bouncy" => (0.21, 3, 2.8, 560.0),
+            _ => (0.13, 2, 3.8, 460.0)
+        };
+
+    private void PlayJellySpring(ScaleTransform scale, double startScaleX, double startScaleY, double durationMultiplier = 1.0)
+    {
+        var (_, osc, springiness, baseMs) = GetJellyParams();
+        var dur = TimeSpan.FromMilliseconds(Math.Clamp(baseMs * durationMultiplier, 220, 750));
+        var ease = new ElasticEase
+        {
+            EasingMode = EasingMode.EaseOut,
+            Oscillations = osc,
+            Springiness = springiness
+        };
+
+        scale.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(startScaleX, 1.0, dur) { EasingFunction = ease });
+        scale.BeginAnimation(ScaleTransform.ScaleYProperty, new DoubleAnimation(startScaleY, 1.0, dur) { EasingFunction = ease });
+    }
+
+    private void PlayMessageSwitchPulse(SplitNotificationSlot slot)
+    {
+        var (amp, _, _, _) = GetJellyParams();
+        slot.OuterContainer.RenderTransformOrigin = new System.Windows.Point(0.5, 0.0);
+        PlayJellySpring(slot.ScaleTransform, 1.0 + amp * 0.50, 1.0 - amp * 0.35, 0.65);
+    }
+
+    private void PlayMainCapsuleJellyReaction(double factor = 0.70)
+    {
+        if (MainIslandGroup.Visibility != Visibility.Visible) return;
+        var (amp, _, _, _) = GetJellyParams();
+        PlayJellySpring(CapsuleJellyScale, 1.0 + amp * factor, 1.0 - amp * (factor * 0.68), 0.90);
     }
 
     private double GetLiquidSplitDurationMs() => _settings.LiquidSplitSpeed?.ToLowerInvariant() switch
@@ -693,6 +747,9 @@ public partial class DynamicIslandWindow : Window
         // Clear any leftover WPF storyboard animations so 60fps physics owns the transforms cleanly
         slot.OuterContainer.BeginAnimation(OpacityProperty, null);
         slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        slot.ScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        slot.ScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        slot.OuterContainer.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
 
         double travel = slot.IsLeftSide ? 36.0 : -36.0;
         slot.IsClosing = false;
@@ -726,6 +783,9 @@ public partial class DynamicIslandWindow : Window
         slot.OuterContainer.IsHitTestVisible = false;
         slot.OuterContainer.BeginAnimation(OpacityProperty, null);
         slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+        slot.ScaleTransform.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        slot.ScaleTransform.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        slot.OuterContainer.RenderTransformOrigin = new System.Windows.Point(0.5, 0.5);
 
         slot.IsAnimatingMitosis = true;
         slot.AnimStartTicks = Stopwatch.GetTimestamp();
@@ -756,6 +816,10 @@ public partial class DynamicIslandWindow : Window
         ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
+        if (_settings.EnableLiquidSplitAnimation)
+        {
+            PlayMainCapsuleJellyReaction(0.45);
+        }
     }
 
     private void OnMitosisRendering(object? sender, EventArgs e)
@@ -792,9 +856,10 @@ public partial class DynamicIslandWindow : Window
                 else
                 {
                     double u = (p - 0.56) / 0.44;
-                    double wobble = Math.Exp(-4.0 * u) * Math.Cos(u * Math.PI * 2.5) * 0.13;
+                    var (amp, osc, _, _) = GetJellyParams();
+                    double wobble = Math.Exp(-3.6 * u) * Math.Cos(u * Math.PI * (1.5 + osc)) * amp;
                     sx = 1.0 + wobble;
-                    sy = 1.0 - wobble * 0.82;
+                    sy = 1.0 - wobble * 0.85;
                 }
 
                 slot.SlideTransform.X = x;
@@ -1267,6 +1332,7 @@ public partial class DynamicIslandWindow : Window
                 e.Handled = true;
                 slot.ActiveIndex = (slot.ActiveIndex - 1 + slot.Items.Count) % slot.Items.Count;
                 RenderSplitSlot(slot);
+                PlayMessageSwitchPulse(slot);
             };
             actions.Children.Add(prevBtn);
 
@@ -1284,6 +1350,7 @@ public partial class DynamicIslandWindow : Window
                 e.Handled = true;
                 slot.ActiveIndex = (slot.ActiveIndex + 1) % slot.Items.Count;
                 RenderSplitSlot(slot);
+                PlayMessageSwitchPulse(slot);
             };
             actions.Children.Add(nextBtn);
         }
@@ -1413,6 +1480,10 @@ public partial class DynamicIslandWindow : Window
         ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
+        if (_settings.EnableLiquidSplitAnimation)
+        {
+            PlayMainCapsuleJellyReaction(0.45);
+        }
     }
 
     private void HoverTimer_Tick(object? sender, EventArgs e)
@@ -1460,14 +1531,20 @@ public partial class DynamicIslandWindow : Window
                 {
                     ApplyCenterNotificationContent(_activeNotification);
                     ApplyCapsuleChrome();
-                    RepositionCentered();
+                    ScheduleReposition();
+                    var (amp, _, _, _) = GetJellyParams();
                     if (notifOver)
                     {
-                        var expandFade = new DoubleAnimation(0.35, 1.0, TimeSpan.FromMilliseconds(200))
+                        PlayJellySpring(CapsuleJellyScale, 1.0 - amp * 1.15, 1.0 - amp * 2.0, 1.0);
+                        var expandFade = new DoubleAnimation(0.4, 1.0, TimeSpan.FromMilliseconds(200))
                         {
                             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
                         };
                         NotificationCardPanel.BeginAnimation(OpacityProperty, expandFade);
+                    }
+                    else
+                    {
+                        PlayJellySpring(CapsuleJellyScale, 1.0 + amp * 0.9, 1.0 + amp * 0.65, 0.85);
                     }
                 }
             }
@@ -1574,6 +1651,10 @@ public partial class DynamicIslandWindow : Window
         ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
+        if (_settings.EnableLiquidSplitAnimation)
+        {
+            PlayMainCapsuleJellyReaction(0.45);
+        }
     }
 
     public void UpdateLyric(string primary, string? translation, LyricLine? line = null)

@@ -7,6 +7,7 @@ public partial class SettingsWindow : Window
 {
     private readonly AppSettings _settings;
     private bool _loading = true;
+    private int _guideStep;
 
     public event Action? SettingsUpdated;
     public event Action? FullscreenRequested;
@@ -57,6 +58,7 @@ public partial class SettingsWindow : Window
             SelectComboTag(CmbNotifSide, _settings.NotificationSide);
             ChkLiquidSplit.IsChecked = _settings.EnableLiquidSplitAnimation;
             SelectComboTag(CmbLiquidSplitSpeed, _settings.LiquidSplitSpeed);
+            SelectComboTag(CmbJellyBounce, _settings.JellyBounceLevel);
             SldMaxSplitNotifs.Value = Math.Clamp(_settings.MaxSplitNotifications, SldMaxSplitNotifs.Minimum, SldMaxSplitNotifs.Maximum);
             SldNotifDuration.Value = Math.Clamp(_settings.NotificationDurationSeconds, SldNotifDuration.Minimum, SldNotifDuration.Maximum);
             ChkGroupByApp.IsChecked = _settings.GroupNotificationsByApp;
@@ -141,6 +143,7 @@ public partial class SettingsWindow : Window
         _settings.NotificationSide = GetSelectedComboTag(CmbNotifSide, "Right");
         _settings.EnableLiquidSplitAnimation = ChkLiquidSplit.IsChecked == true;
         _settings.LiquidSplitSpeed = GetSelectedComboTag(CmbLiquidSplitSpeed, "Smooth");
+        _settings.JellyBounceLevel = GetSelectedComboTag(CmbJellyBounce, "Standard");
         _settings.MaxSplitNotifications = (int)Math.Round(SldMaxSplitNotifs.Value);
         _settings.NotificationDurationSeconds = Math.Round(SldNotifDuration.Value, 1);
         _settings.GroupNotificationsByApp = ChkGroupByApp.IsChecked == true;
@@ -246,6 +249,7 @@ public partial class SettingsWindow : Window
         _settings.NotificationSide = defaults.NotificationSide;
         _settings.EnableLiquidSplitAnimation = defaults.EnableLiquidSplitAnimation;
         _settings.LiquidSplitSpeed = defaults.LiquidSplitSpeed;
+        _settings.JellyBounceLevel = defaults.JellyBounceLevel;
         _settings.MaxSplitNotifications = defaults.MaxSplitNotifications;
         _settings.GroupNotificationsByApp = defaults.GroupNotificationsByApp;
         _settings.NotificationPersistent = defaults.NotificationPersistent;
@@ -300,6 +304,124 @@ public partial class SettingsWindow : Window
     private void OffsetPlus500_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(500);
 
     private void OpenFullscreen_Click(object sender, RoutedEventArgs e) => FullscreenRequested?.Invoke();
+
+    private void OpenOnboarding_Click(object sender, RoutedEventArgs e)
+    {
+        _guideStep = 0;
+        RenderOnboardingStep();
+        OnboardingOverlay.Visibility = Visibility.Visible;
+    }
+
+    private void CloseOnboarding_Click(object sender, RoutedEventArgs e)
+    {
+        OnboardingOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void GuidePrev_Click(object sender, RoutedEventArgs e)
+    {
+        if (_guideStep > 0)
+        {
+            _guideStep--;
+            RenderOnboardingStep();
+        }
+    }
+
+    private void GuideNext_Click(object sender, RoutedEventArgs e)
+    {
+        if (_guideStep < 3)
+        {
+            _guideStep++;
+            RenderOnboardingStep();
+        }
+        else
+        {
+            OnboardingOverlay.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    private void GuideAction1_Click(object sender, RoutedEventArgs e)
+    {
+        switch (_guideStep)
+        {
+            case 0:
+            case 2:
+                PreviewNotificationRequested?.Invoke();
+                break;
+            case 1:
+                NavAppearance.IsChecked = true;
+                OnboardingOverlay.Visibility = Visibility.Collapsed;
+                break;
+            case 3:
+                DriftLight.Services.NotificationService.OpenSystemNotificationSettings();
+                break;
+        }
+    }
+
+    private void GuideAction2_Click(object sender, RoutedEventArgs e)
+    {
+        if (_guideStep == 3)
+        {
+            DriftLight.Services.NotificationService.OpenGeneralNotificationSettings();
+        }
+    }
+
+    private void RenderOnboardingStep()
+    {
+        TxtGuideStepBadge.Text = $"新手引导 · 第 {_guideStep + 1} / 4 步";
+        BtnGuidePrev.Visibility = _guideStep > 0 ? Visibility.Visible : Visibility.Collapsed;
+        BtnGuideNext.Content = _guideStep < 3 ? "下一步" : "开始使用";
+        BtnGuideAction2.Visibility = Visibility.Collapsed;
+
+        switch (_guideStep)
+        {
+            case 0:
+                TxtGuideIcon.Text = "✨";
+                TxtGuideTitle.Text = "欢迎使用 浮光 (DriftLight)";
+                TxtGuideBody.Text =
+                    "浮光是一款轻盈的 Windows 灵动岛桌面组件，同时支持「全局系统通知灵动岛」与「逐字歌词 / 全屏歌词」。\n\n" +
+                    "• 没有播放音乐时，通知会在屏幕顶部居中 Q 弹弹出。\n" +
+                    "• 播放音乐时，通知会从歌词胶囊旁以雨滴/细胞分裂效果弹出，完全不遮挡歌词。";
+                BtnGuideAction1.Content = "立即预览通知效果";
+                BtnGuideAction1.Visibility = Visibility.Visible;
+                break;
+
+            case 1:
+                TxtGuideIcon.Text = "🖱";
+                TxtGuideTitle.Text = "按住 Ctrl 键，随时拖动灵动岛";
+                TxtGuideBody.Text =
+                    "默认情况下灵动岛处于锁定状态且支持「鼠标悬浮自动隐藏并穿透」，不会挡住浏览器标签页。\n\n" +
+                    "• 想调整位置时，无需解锁：只要按住键盘 Ctrl 键 + 鼠标左键，即可随时自由拖动灵动岛！\n" +
+                    "• 在「外观与主题」中还可切换 6 种胶囊配色主题与顶部雨滴融合模式。";
+                BtnGuideAction1.Content = "前往外观与主题设置";
+                BtnGuideAction1.Visibility = Visibility.Visible;
+                break;
+
+            case 2:
+                TxtGuideIcon.Text = "💧";
+                TxtGuideTitle.Text = "多通知细胞分裂 & 悬停展开操作";
+                TxtGuideBody.Text =
+                    "连续收到多条通知时，灵动岛会自动链式分裂出多个圆形图标气泡（同应用合并显示数字角标）。\n\n" +
+                    "• 鼠标悬停到任意气泡上，卡片会 Q 弹展开显示完整内容，支持「打开应用 / 复制内容 / 关闭」。\n" +
+                    "• 带数字角标的气泡展开后，直接滚动鼠标滚轮或点 ‹ / › 即可切换多条消息；右键气泡可快速关闭。";
+                BtnGuideAction1.Content = "连续点我测试多通知分裂";
+                BtnGuideAction1.Visibility = Visibility.Visible;
+                break;
+
+            case 3:
+                TxtGuideIcon.Text = "🔔";
+                TxtGuideTitle.Text = "检查 Windows 系统通知权限";
+                TxtGuideBody.Text =
+                    "如果真实系统通知没有弹出，请确认以下两项：\n\n" +
+                    "1. 在 Windows「通知隐私权限」中开启「通知访问权限」。\n" +
+                    "2. 在 Windows「系统通知设置」中开启通知总开关，并确认未处于勿扰模式。\n\n" +
+                    "遇到任何异常，也可随时在「通知灵动岛」页的排查引导卡片中一键检测或查看日志。";
+                BtnGuideAction1.Content = "打开通知隐私权限";
+                BtnGuideAction1.Visibility = Visibility.Visible;
+                BtnGuideAction2.Content = "打开系统通知设置";
+                BtnGuideAction2.Visibility = Visibility.Visible;
+                break;
+        }
+    }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();
 }

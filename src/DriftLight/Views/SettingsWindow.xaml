@@ -258,23 +258,34 @@
 
             <!-- Left Category Sidebar -->
             <Border Grid.Column="0" Background="#161820" BorderBrush="#16FFFFFF" BorderThickness="0,0,1,0">
-                <StackPanel Margin="0,16,0,12">
-                    <StackPanel Orientation="Horizontal" Margin="18,0,12,18">
-                        <Border Width="28" Height="28" CornerRadius="7" ClipToBounds="True" Margin="0,0,10,0">
-                            <Image Source="pack://application:,,,/Assets/icon.png" Width="28" Height="28" Stretch="UniformToFill"/>
-                        </Border>
-                        <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="浮光" FontSize="15" FontWeight="Bold" Foreground="#FFFFFFFF"/>
-                            <TextBlock Text="DriftLight" FontSize="10.5" Foreground="#7AFFFFFF"/>
-                        </StackPanel>
-                    </StackPanel>
+                <DockPanel Margin="0,16,0,12">
+                    <Button DockPanel.Dock="Bottom"
+                            Content="📖  新手引导"
+                            Style="{StaticResource FlatBtn}"
+                            Background="#1E1DB954"
+                            Foreground="#FF6EE798"
+                            Margin="12,8,12,0"
+                            Padding="10,8"
+                            Click="OpenOnboarding_Click"/>
 
-                    <RadioButton x:Name="NavNotifications" Content="🔔  通知灵动岛" Style="{StaticResource NavTabStyle}" IsChecked="True" Checked="NavTab_Checked"/>
-                    <RadioButton x:Name="NavAppearance" Content="✨  外观与主题" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
-                    <RadioButton x:Name="NavLyrics" Content="🎵  音乐与歌词" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
-                    <RadioButton x:Name="NavFullscreen" Content="🖥  全屏歌词" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
-                    <RadioButton x:Name="NavGeneral" Content="⚙  常规与系统" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
-                </StackPanel>
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" Margin="18,0,12,18">
+                            <Border Width="28" Height="28" CornerRadius="7" ClipToBounds="True" Margin="0,0,10,0">
+                                <Image Source="pack://application:,,,/Assets/icon.png" Width="28" Height="28" Stretch="UniformToFill"/>
+                            </Border>
+                            <StackPanel VerticalAlignment="Center">
+                                <TextBlock Text="浮光" FontSize="15" FontWeight="Bold" Foreground="#FFFFFFFF"/>
+                                <TextBlock Text="DriftLight" FontSize="10.5" Foreground="#7AFFFFFF"/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <RadioButton x:Name="NavNotifications" Content="🔔  通知灵动岛" Style="{StaticResource NavTabStyle}" IsChecked="True" Checked="NavTab_Checked"/>
+                        <RadioButton x:Name="NavAppearance" Content="✨  外观与主题" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
+                        <RadioButton x:Name="NavLyrics" Content="🎵  音乐与歌词" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
+                        <RadioButton x:Name="NavFullscreen" Content="🖥  全屏歌词" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
+                        <RadioButton x:Name="NavGeneral" Content="⚙  常规与系统" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
+                    </StackPanel>
+                </DockPanel>
             </Border>
 
             <!-- Right Categorized Content -->
@@ -414,6 +425,19 @@
                                         <ComboBoxItem Content="苹果丝滑果冻（约 450ms，推荐）" Tag="Smooth"/>
                                         <ComboBoxItem Content="轻快干脆（约 280ms）" Tag="Fast"/>
                                         <ComboBoxItem Content="柔和慢速液态（约 650ms）" Tag="Slow"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,2,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="Q 弹果冻强度" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbJellyBounce" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="标准苹果果冻（适度过冲与果冻回弹，推荐）" Tag="Standard"/>
+                                        <ComboBoxItem Content="柔和微弹（克制优雅）" Tag="Soft"/>
+                                        <ComboBoxItem Content="超 Q 弹跳（更强果冻形变与多段弹跳）" Tag="Bouncy"/>
                                     </ComboBox>
                                 </Grid>
 
@@ -677,5 +701,98 @@
                 </StackPanel>
             </Grid>
         </Border>
+
+        <!-- Interactive Onboarding Wizard Overlay -->
+        <Grid x:Name="OnboardingOverlay"
+              Grid.RowSpan="2"
+              Background="#CC0A0B0F"
+              Visibility="Collapsed">
+            <Border Width="480"
+                    VerticalAlignment="Center"
+                    HorizontalAlignment="Center"
+                    Background="#1B1E28"
+                    BorderBrush="#381DB954"
+                    BorderThickness="1"
+                    CornerRadius="16"
+                    Padding="24,20">
+                <StackPanel>
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TxtGuideStepBadge"
+                                   Text="新手引导 · 第 1 / 4 步"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#1DB954"
+                                   VerticalAlignment="Center"/>
+                        <Button Content="跳过"
+                                Style="{StaticResource FlatBtn}"
+                                Grid.Column="1"
+                                Padding="10,3"
+                                FontSize="11.5"
+                                Click="CloseOnboarding_Click"/>
+                    </Grid>
+
+                    <TextBlock x:Name="TxtGuideIcon"
+                               Text="✨"
+                               FontSize="30"
+                               Margin="0,2,0,8"/>
+
+                    <TextBlock x:Name="TxtGuideTitle"
+                               Text="欢迎使用 浮光 (DriftLight)"
+                               FontSize="18"
+                               FontWeight="Bold"
+                               Foreground="#FFFFFFFF"
+                               Margin="0,0,0,8"/>
+
+                    <TextBlock x:Name="TxtGuideBody"
+                               FontSize="13"
+                               Foreground="#D8FFFFFF"
+                               TextWrapping="Wrap"
+                               LineHeight="22"
+                               Margin="0,0,0,14"/>
+
+                    <!-- Optional step quick-action buttons -->
+                    <StackPanel x:Name="GuideActionRow"
+                                Orientation="Horizontal"
+                                Margin="0,0,0,16">
+                        <Button x:Name="BtnGuideAction1"
+                                Content="立即预览通知效果"
+                                Style="{StaticResource FlatBtn}"
+                                Background="#261DB954"
+                                Foreground="#FF6EE798"
+                                Margin="0,0,8,0"
+                                Click="GuideAction1_Click"/>
+                        <Button x:Name="BtnGuideAction2"
+                                Content="打开系统通知设置"
+                                Style="{StaticResource FlatBtn}"
+                                Visibility="Collapsed"
+                                Click="GuideAction2_Click"/>
+                    </StackPanel>
+
+                    <Border Height="1" Background="#1AFFFFFF" Margin="0,0,0,14"/>
+
+                    <Grid>
+                        <Button x:Name="BtnGuidePrev"
+                                Content="上一步"
+                                Style="{StaticResource FlatBtn}"
+                                HorizontalAlignment="Left"
+                                Width="84"
+                                Click="GuidePrev_Click"/>
+                        <Button x:Name="BtnGuideNext"
+                                Content="下一步"
+                                Style="{StaticResource FlatBtn}"
+                                Background="#1DB954"
+                                Foreground="#FF0A0B0E"
+                                FontWeight="SemiBold"
+                                HorizontalAlignment="Right"
+                                Width="96"
+                                Click="GuideNext_Click"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

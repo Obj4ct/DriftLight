@@ -21,6 +21,7 @@ public sealed class AppSettings
     public string NotificationSplitStyle { get; set; } = "Bubble"; // Bubble, PeekThenBubble, Pill
     public bool EnableLiquidSplitAnimation { get; set; } = true;
     public string LiquidSplitSpeed { get; set; } = "Smooth"; // Fast, Smooth, Slow
+    public string JellyBounceLevel { get; set; } = "Standard"; // Soft, Standard, Bouncy
     public string NotificationSide { get; set; } = "Right"; // Right, Left, Both
     public int MaxSplitNotifications { get; set; } = 3;
     public bool GroupNotificationsByApp { get; set; } = true;

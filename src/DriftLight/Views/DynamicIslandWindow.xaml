@@ -113,7 +113,10 @@
                     VerticalAlignment="Top"/>
 
         <!-- Main Island Group (Lyrics Capsule or Standalone Center Notification) -->
-        <Grid x:Name="MainIslandGroup" Grid.Column="1" VerticalAlignment="Top">
+        <Grid x:Name="MainIslandGroup" Grid.Column="1" VerticalAlignment="Top" RenderTransformOrigin="0.5,0.0">
+            <Grid.RenderTransform>
+                <ScaleTransform x:Name="CapsuleJellyScale" ScaleX="1" ScaleY="1"/>
+            </Grid.RenderTransform>
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto"/>
                 <ColumnDefinition Width="Auto"/>
