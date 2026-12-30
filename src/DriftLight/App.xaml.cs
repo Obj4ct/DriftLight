@@ -21,6 +21,7 @@ public partial class App : System.Windows.Application
     private AppSettings _settings = new();
     private SmtcService? _smtc;
     private NotificationService? _notificationService;
+    private WeChatNotificationWatcher? _weChatWatcher;
     private bool _notifEnabledSnapshot;
     private LyricsProvider? _lyricsProvider;
     private CancellationTokenSource? _lyricsFetchCts;
@@ -90,11 +91,16 @@ public partial class App : System.Windows.Application
         _notificationService.NotificationReceived += OnNotificationReceived;
         _notificationService.StatusChanged += OnNotificationStatusChanged;
 
+        _weChatWatcher = new WeChatNotificationWatcher();
+        _weChatWatcher.NotificationReceived += OnNotificationReceived;
+
         ApplyWindowStates();
         await _smtc.InitializeAsync();
         if (_settings.EnableNotifications)
         {
             await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
+            if (_settings.EnableWeChatNotificationAdapter)
+                _weChatWatcher.Start();
         }
 
         if (!_settings.HasShownCtrlDragTip && _settings.ShowDynamicIsland)
@@ -226,15 +232,14 @@ public partial class App : System.Windows.Application
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(_menuNotifications);
         menu.Items.Add(_menuLyrics);
-        menu.Items.Add("预览通知", null, (_, _) => Dispatcher.BeginInvoke(TriggerPreviewNotification));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("设置", null, (_, _) => Dispatcher.BeginInvoke(OpenSettingsWindow));
         menu.Items.Add("退出", null, (_, _) => ExitAppAndDaemon());
 
-        _trayMenuRenderer.ApplyToMenu(menu);
+        _trayMenuRenderer.ApplyToMenu(menu, ThemeHelper.ResolveIslandTheme(_settings.IslandTheme));
         menu.Opening += (_, _) =>
         {
-            _trayMenuRenderer.ApplyToMenu(menu);
+            _trayMenuRenderer.ApplyToMenu(menu, ThemeHelper.ResolveIslandTheme(_settings.IslandTheme));
             ThemeHelper.ApplyWin11RoundedCorners(menu.Handle);
         };
 
@@ -299,6 +304,17 @@ public partial class App : System.Windows.Application
     {
         if (!_settings.EnableNotifications || !_settings.ShowDynamicIsland || _settings.ShowFullscreenLyrics)
             return;
+
+        // 若原生 Windows Toast 已捕获微信通知，通知 WeChatWatcher 抑制 2.5s 内的重复兜底提醒
+        if (item.Id < 0x7000_0000 &&
+            (item.AppName.Contains("微信", StringComparison.OrdinalIgnoreCase) ||
+             item.AppName.Contains("WeChat", StringComparison.OrdinalIgnoreCase) ||
+             item.AppName.Contains("Weixin", StringComparison.OrdinalIgnoreCase) ||
+             item.AppUserModelId.Contains("WeChat", StringComparison.OrdinalIgnoreCase) ||
+             item.AppUserModelId.Contains("Weixin", StringComparison.OrdinalIgnoreCase)))
+        {
+            _weChatWatcher?.NotifyNativeWeChatToastSeen();
+        }
 
         Dispatcher.BeginInvoke(() =>
         {
@@ -390,6 +406,14 @@ public partial class App : System.Windows.Application
                 _notificationService.ApplyBannerSuppression(false);
             }
         }
+
+        if (_weChatWatcher is not null)
+        {
+            if (_settings.EnableNotifications && _settings.EnableWeChatNotificationAdapter)
+                _weChatWatcher.Start();
+            else
+                _weChatWatcher.Stop();
+        }
         SyncNotificationStatusToSettings();
 
         _settingsWindow?.UpdateOffsetLabel(FormatOffsetLabel());
@@ -425,7 +449,6 @@ public partial class App : System.Windows.Application
         _islandWindow.SettingsChanged += () =>
         {
             SaveSettings();
-            _settingsWindow?.SyncIslandPositionFromModel();
         };
         _islandWindow.Show();
     }
@@ -739,6 +762,7 @@ public partial class App : System.Windows.Application
         _shutdownEvent?.Dispose();
 
         _smtc?.Dispose();
+        _weChatWatcher?.Dispose();
         _notificationService?.Dispose();
         _lyricsProvider?.Dispose();
 

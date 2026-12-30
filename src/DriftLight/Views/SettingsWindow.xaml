@@ -8,84 +8,254 @@
         MinWidth="640"
         MinHeight="480"
         WindowStartupLocation="CenterScreen"
-        Background="#121318"
-        Foreground="#F0FFFFFF"
+        Background="{DynamicResource ThemeWindowBg}"
+        Foreground="{DynamicResource ThemeTextPrimary}"
         FontFamily="Segoe UI Variable Text, Microsoft YaHei UI, Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         ResizeMode="CanResizeWithGrip">
     <Window.Resources>
+        <!-- Semantic Theme Tokens (dynamically updated by SettingsWindow.ApplyTheme) -->
+        <SolidColorBrush x:Key="ThemeWindowBg" Color="#111318"/>
+        <SolidColorBrush x:Key="ThemeSidebarBg" Color="#161920"/>
+        <SolidColorBrush x:Key="ThemeCardBg" Color="#1A1D26"/>
+        <SolidColorBrush x:Key="ThemeCardBorder" Color="#12FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeDivider" Color="#14FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeTextPrimary" Color="#F2FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeTextSecondary" Color="#B8FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeTextSubtle" Color="#7EFFFFFF"/>
+        <SolidColorBrush x:Key="ThemeControlBg" Color="#222632"/>
+        <SolidColorBrush x:Key="ThemeControlHoverBg" Color="#2C3140"/>
+        <SolidColorBrush x:Key="ThemeControlBorder" Color="#1CFFFFFF"/>
+        <SolidColorBrush x:Key="ThemeControlHoverBorder" Color="#30FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeNavHoverBg" Color="#14FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeNavActiveBg" Color="#222734"/>
+        <SolidColorBrush x:Key="ThemeAccent" Color="#1DB954"/>
+        <SolidColorBrush x:Key="ThemeAccentSoftBg" Color="#1F1DB954"/>
+        <SolidColorBrush x:Key="ThemeAccentSoftFg" Color="#FF5EE28E"/>
+        <SolidColorBrush x:Key="ThemeAccentButtonFg" Color="#FF08110B"/>
+        <SolidColorBrush x:Key="ThemePopupBg" Color="#1B1E28"/>
+        <SolidColorBrush x:Key="ThemePopupBorder" Color="#24FFFFFF"/>
+        <SolidColorBrush x:Key="ThemeWarningBg" Color="#18E8A838"/>
+        <SolidColorBrush x:Key="ThemeWarningBorder" Color="#3CE8A838"/>
+        <SolidColorBrush x:Key="ThemeWarningFg" Color="#FFF2C265"/>
+        <SolidColorBrush x:Key="ThemeOverlayScrim" Color="#B80A0C10"/>
+        <SolidColorBrush x:Key="ThemeScrollThumb" Color="#2CFFFFFF"/>
+        <SolidColorBrush x:Key="ThemeSliderTrack" Color="#26FFFFFF"/>
+
         <Style x:Key="PageTitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="18"/>
             <Setter Property="FontWeight" Value="Bold"/>
-            <Setter Property="Foreground" Value="#FFFFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
             <Setter Property="Margin" Value="2,2,0,2"/>
         </Style>
 
         <Style x:Key="PageSubtitle" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#7AFFFFFF"/>
-            <Setter Property="Margin" Value="2,0,0,12"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSubtle}"/>
+            <Setter Property="Margin" Value="2,0,0,14"/>
         </Style>
 
         <Style x:Key="SectionTitle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="FontSize" Value="12"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
-            <Setter Property="Foreground" Value="#1DB954"/>
-            <Setter Property="Margin" Value="4,12,0,6"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSecondary}"/>
+            <Setter Property="Margin" Value="4,14,0,6"/>
         </Style>
 
         <Style x:Key="CardBorder" TargetType="Border">
-            <Setter Property="Background" Value="#1B1D25"/>
-            <Setter Property="BorderBrush" Value="#18FFFFFF"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeCardBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeCardBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="CornerRadius" Value="10"/>
             <Setter Property="Padding" Value="16,12"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
         </Style>
 
         <Style x:Key="RowLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="13"/>
-            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
         </Style>
 
         <Style x:Key="ValueLabel" TargetType="TextBlock">
             <Setter Property="FontSize" Value="12"/>
-            <Setter Property="Foreground" Value="#99FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSubtle}"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="HorizontalAlignment" Value="Right"/>
             <Setter Property="Width" Value="64"/>
             <Setter Property="TextAlignment" Value="Right"/>
         </Style>
 
+        <!-- Modern Theme-Aware CheckBox -->
         <Style TargetType="CheckBox">
-            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Margin" Value="0,5"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="CheckBox">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Background="Transparent">
+                            <Border x:Name="Box"
+                                    Width="16" Height="16"
+                                    CornerRadius="4.5"
+                                    Background="{DynamicResource ThemeControlBg}"
+                                    BorderBrush="{DynamicResource ThemeControlBorder}"
+                                    BorderThickness="1"
+                                    VerticalAlignment="Center"
+                                    Margin="0,0,9,0">
+                                <Path x:Name="CheckMark"
+                                      Data="M 3.2,8.1 L 6.4,11.2 L 12.6,4.6"
+                                      Stroke="{DynamicResource ThemeAccentButtonFg}"
+                                      StrokeThickness="1.8"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round"
+                                      StrokeLineJoin="Round"
+                                      Visibility="Collapsed"/>
+                            </Border>
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ThemeControlHoverBorder}"/>
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource ThemeControlHoverBg}"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource ThemeAccent}"/>
+                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource ThemeAccent}"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
+        <!-- Modern Slim Slider -->
         <Style TargetType="Slider">
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="IsMoveToPointEnabled" Value="True"/>
             <Setter Property="Margin" Value="12,0,8,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center" Height="20" Background="Transparent">
+                            <Border Height="4" CornerRadius="2" Background="{DynamicResource ThemeSliderTrack}" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" CornerRadius="2,0,0,2" Background="{DynamicResource ThemeAccent}" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="4" Background="Transparent" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Width="14" Height="14" Focusable="False">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border x:Name="ThumbCircle"
+                                                        Width="14" Height="14"
+                                                        CornerRadius="7"
+                                                        Background="{DynamicResource ThemeAccent}"
+                                                        BorderBrush="{DynamicResource ThemeCardBg}"
+                                                        BorderThickness="2"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Slim Modern ScrollBar -->
+        <Style TargetType="ScrollBar">
+            <Setter Property="Width" Value="7"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ScrollBar">
+                        <Grid Background="Transparent" Margin="0,4">
+                            <Track x:Name="PART_Track" IsDirectionReversed="True">
+                                <Track.Thumb>
+                                    <Thumb>
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Border Background="{DynamicResource ThemeScrollThumb}" CornerRadius="3" Margin="1,0"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="FlatBtn" TargetType="Button">
-            <Setter Property="Background" Value="#252834"/>
-            <Setter Property="Foreground" Value="#E6FFFFFF"/>
-            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeControlBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeControlBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="12,6"/>
             <Setter Property="FontSize" Value="12.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#34394A"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeControlHoverBg}"/>
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeControlHoverBorder}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Primary Accent Button -->
+        <Style x:Key="PrimaryBtn" TargetType="Button" BasedOn="{StaticResource FlatBtn}">
+            <Setter Property="Background" Value="{DynamicResource ThemeAccent}"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeAccentButtonFg}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="7"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.88"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -95,7 +265,7 @@
 
         <!-- Sidebar Navigation Item -->
         <Style x:Key="NavTabStyle" TargetType="RadioButton">
-            <Setter Property="Foreground" Value="#B8FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextSecondary}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Margin" Value="10,2"/>
@@ -114,7 +284,7 @@
                                         Width="3"
                                         Height="16"
                                         CornerRadius="1.5"
-                                        Background="#1DB954"
+                                        Background="{DynamicResource ThemeAccent}"
                                         VerticalAlignment="Center"
                                         HorizontalAlignment="Left"
                                         Visibility="Collapsed"/>
@@ -123,13 +293,13 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1EFFFFFF"/>
-                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeNavHoverBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#252938"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeNavActiveBg}"/>
                                 <Setter TargetName="Indicator" Property="Visibility" Value="Visible"/>
-                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
                                 <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -138,27 +308,27 @@
             </Setter>
         </Style>
 
-        <!-- Dark ComboBoxItem -->
+        <!-- Theme-Aware ComboBoxItem -->
         <Style TargetType="ComboBoxItem">
-            <Setter Property="Background" Value="#1E212B"/>
-            <Setter Property="Foreground" Value="#E6FFFFFF"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
             <Setter Property="Padding" Value="10,7"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ComboBoxItem">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="5" Margin="3,1" Padding="{TemplateBinding Padding}">
                             <ContentPresenter/>
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2E3344"/>
-                                <Setter Property="Foreground" Value="#FFFFFFFF"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeControlHoverBg}"/>
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#263B32"/>
-                                <Setter Property="Foreground" Value="#FF6EE798"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeAccentSoftBg}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ThemeAccentSoftFg}"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -166,11 +336,11 @@
             </Setter>
         </Style>
 
-        <!-- Dark ComboBox -->
+        <!-- Theme-Aware ComboBox -->
         <Style TargetType="ComboBox">
-            <Setter Property="Foreground" Value="#F0FFFFFF"/>
-            <Setter Property="Background" Value="#242733"/>
-            <Setter Property="BorderBrush" Value="#26FFFFFF"/>
+            <Setter Property="Foreground" Value="{DynamicResource ThemeTextPrimary}"/>
+            <Setter Property="Background" Value="{DynamicResource ThemeControlBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource ThemeControlBorder}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Height" Value="32"/>
             <Setter Property="FontSize" Value="13"/>
@@ -186,8 +356,8 @@
                                 <ToggleButton.Template>
                                     <ControlTemplate TargetType="ToggleButton">
                                         <Border x:Name="Bd"
-                                                Background="#242733"
-                                                BorderBrush="#24FFFFFF"
+                                                Background="{DynamicResource ThemeControlBg}"
+                                                BorderBrush="{DynamicResource ThemeControlBorder}"
                                                 BorderThickness="1"
                                                 CornerRadius="7">
                                             <Grid>
@@ -197,7 +367,7 @@
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Grid.Column="1"
                                                            Text="▾"
-                                                           Foreground="#99FFFFFF"
+                                                           Foreground="{DynamicResource ThemeTextSubtle}"
                                                            FontSize="12"
                                                            HorizontalAlignment="Center"
                                                            VerticalAlignment="Center"/>
@@ -205,8 +375,8 @@
                                         </Border>
                                         <ControlTemplate.Triggers>
                                             <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter TargetName="Bd" Property="Background" Value="#2D3140"/>
-                                                <Setter TargetName="Bd" Property="BorderBrush" Value="#3CFFFFFF"/>
+                                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ThemeControlHoverBg}"/>
+                                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource ThemeControlHoverBorder}"/>
                                             </Trigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
@@ -225,10 +395,11 @@
                                    AllowsTransparency="True"
                                    Focusable="False"
                                    PopupAnimation="Fade">
-                                <Border Background="#1E212B"
-                                        BorderBrush="#32FFFFFF"
+                                <Border Background="{DynamicResource ThemePopupBg}"
+                                        BorderBrush="{DynamicResource ThemePopupBorder}"
                                         BorderThickness="1"
                                         CornerRadius="8"
+                                        Padding="0,3"
                                         Margin="0,4,0,0"
                                         MinWidth="{TemplateBinding ActualWidth}"
                                         MaxHeight="240">
@@ -257,13 +428,14 @@
             </Grid.ColumnDefinitions>
 
             <!-- Left Category Sidebar -->
-            <Border Grid.Column="0" Background="#161820" BorderBrush="#16FFFFFF" BorderThickness="0,0,1,0">
+            <Border Grid.Column="0" Background="{DynamicResource ThemeSidebarBg}" BorderBrush="{DynamicResource ThemeDivider}" BorderThickness="0,0,1,0">
                 <DockPanel Margin="0,16,0,12">
                     <Button DockPanel.Dock="Bottom"
                             Content="📖  新手引导"
                             Style="{StaticResource FlatBtn}"
-                            Background="#1E1DB954"
-                            Foreground="#FF6EE798"
+                            Background="{DynamicResource ThemeAccentSoftBg}"
+                            Foreground="{DynamicResource ThemeAccentSoftFg}"
+                            BorderThickness="0"
                             Margin="12,8,12,0"
                             Padding="10,8"
                             Click="OpenOnboarding_Click"/>
@@ -274,8 +446,8 @@
                                 <Image Source="pack://application:,,,/Assets/icon.png" Width="28" Height="28" Stretch="UniformToFill"/>
                             </Border>
                             <StackPanel VerticalAlignment="Center">
-                                <TextBlock Text="浮光" FontSize="15" FontWeight="Bold" Foreground="#FFFFFFFF"/>
-                                <TextBlock Text="DriftLight" FontSize="10.5" Foreground="#7AFFFFFF"/>
+                                <TextBlock Text="浮光" FontSize="15" FontWeight="Bold" Foreground="{DynamicResource ThemeTextPrimary}"/>
+                                <TextBlock Text="DriftLight" FontSize="10.5" Foreground="{DynamicResource ThemeTextSubtle}"/>
                             </StackPanel>
                         </StackPanel>
 
@@ -304,33 +476,26 @@
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
-                                        <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
                                     <TextBlock x:Name="TxtNotifStatus"
                                                Grid.Column="0"
                                                Text="正在检查通知监听状态..."
                                                FontSize="12"
-                                               Foreground="#99FFFFFF"
+                                               Foreground="{DynamicResource ThemeTextSubtle}"
                                                VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis"/>
-                                    <Button x:Name="BtnNotifPreview"
-                                            Grid.Column="1"
-                                            Content="预览通知效果"
-                                            Style="{StaticResource FlatBtn}"
-                                            Margin="8,0,0,0"
-                                            Click="PreviewNotification_Click"/>
                                     <Button x:Name="BtnNotifPermission"
-                                            Grid.Column="2"
+                                            Grid.Column="1"
                                             Content="重新检测"
                                             Style="{StaticResource FlatBtn}"
-                                            Margin="6,0,0,0"
+                                            Margin="8,0,0,0"
                                             Click="NotifPermission_Click"/>
                                 </Grid>
 
                                 <!-- Troubleshooting Guidance Banner (auto-shown when listener is not active) -->
                                 <Border x:Name="NotifGuidancePanel"
-                                        Background="#1AE8A838"
-                                        BorderBrush="#44E8A838"
+                                        Background="{DynamicResource ThemeWarningBg}"
+                                        BorderBrush="{DynamicResource ThemeWarningBorder}"
                                         BorderThickness="1"
                                         CornerRadius="8"
                                         Padding="12,10"
@@ -340,11 +505,11 @@
                                         <TextBlock Text="⚠ 通知胶囊无法弹出？排查与引导"
                                                    FontSize="12.5"
                                                    FontWeight="SemiBold"
-                                                   Foreground="#FFF2C265"
+                                                   Foreground="{DynamicResource ThemeWarningFg}"
                                                    Margin="0,0,0,4"/>
                                         <TextBlock x:Name="TxtNotifGuidance"
                                                    FontSize="11.5"
-                                                   Foreground="#DCEEEEEE"
+                                                   Foreground="{DynamicResource ThemeTextSecondary}"
                                                    TextWrapping="Wrap"
                                                    LineHeight="18"/>
                                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -379,65 +544,13 @@
                                         <ColumnDefinition Width="110"/>
                                         <ColumnDefinition Width="*"/>
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Text="通知弹窗样式" Style="{StaticResource RowLabel}"/>
-                                    <ComboBox x:Name="CmbNotifStyle" Grid.Column="1" SelectionChanged="OnComboChanged">
-                                        <ComboBoxItem Content="智能悬停展开（默认紧凑对齐，悬停展开详情与操作）" Tag="HoverExpand"/>
-                                        <ComboBoxItem Content="直接展开卡片（始终显示详情与操作）" Tag="Card"/>
-                                        <ComboBoxItem Content="紧凑单行胶囊（仅单行摘要）" Tag="Compact"/>
-                                    </ComboBox>
-                                </Grid>
-
-                                <Grid Margin="0,2,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="多通知分裂形态" Style="{StaticResource RowLabel}"/>
-                                    <ComboBox x:Name="CmbNotifSplitStyle" Grid.Column="1" SelectionChanged="OnComboChanged">
-                                        <ComboBoxItem Content="圆形图标气泡分裂（苹果副岛风格，悬停展开）" Tag="Bubble"/>
-                                        <ComboBoxItem Content="先展开提示再收缩为圆泡（1.8秒后收缩）" Tag="PeekThenBubble"/>
-                                        <ComboBoxItem Content="短胶囊并排分裂（图标 + 简短标题）" Tag="Pill"/>
-                                    </ComboBox>
-                                </Grid>
-
-                                <Grid Margin="0,2,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="分裂弹出方向" Style="{StaticResource RowLabel}"/>
-                                    <ComboBox x:Name="CmbNotifSide" Grid.Column="1" SelectionChanged="OnComboChanged">
-                                        <ComboBoxItem Content="歌词胶囊右侧（不遮挡歌词）" Tag="Right"/>
-                                        <ComboBoxItem Content="歌词胶囊左侧（不遮挡歌词）" Tag="Left"/>
-                                        <ComboBoxItem Content="左右对称分裂（两侧交替弹出）" Tag="Both"/>
-                                    </ComboBox>
-                                </Grid>
-
-                                <CheckBox x:Name="ChkLiquidSplit" Content="启用液态雨滴 / 细胞分裂动效（拉丝水桥 + 果冻回弹 + 融化收回）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
-
-                                <Grid Margin="0,2,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="液态分裂节奏" Style="{StaticResource RowLabel}"/>
-                                    <ComboBox x:Name="CmbLiquidSplitSpeed" Grid.Column="1" SelectionChanged="OnComboChanged">
-                                        <ComboBoxItem Content="苹果丝滑果冻（约 450ms，推荐）" Tag="Smooth"/>
-                                        <ComboBoxItem Content="轻快干脆（约 280ms）" Tag="Fast"/>
-                                        <ComboBoxItem Content="柔和慢速液态（约 650ms）" Tag="Slow"/>
-                                    </ComboBox>
-                                </Grid>
-
-                                <Grid Margin="0,2,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="*"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="Q 弹果冻强度" Style="{StaticResource RowLabel}"/>
-                                    <ComboBox x:Name="CmbJellyBounce" Grid.Column="1" SelectionChanged="OnComboChanged">
-                                        <ComboBoxItem Content="标准苹果果冻（适度过冲与果冻回弹，推荐）" Tag="Standard"/>
-                                        <ComboBoxItem Content="柔和微弹（克制优雅）" Tag="Soft"/>
-                                        <ComboBoxItem Content="超 Q 弹跳（更强果冻形变与多段弹跳）" Tag="Bouncy"/>
+                                    <TextBlock Text="通知显示形态" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbNotifDisplayMode" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="圆形图标气泡（悬停展开详情）" Tag="Hover_Bubble"/>
+                                        <ComboBoxItem Content="短胶囊提示后收为气泡（悬停展开）" Tag="Hover_PeekThenBubble"/>
+                                        <ComboBoxItem Content="短胶囊并排（悬停展开详情）" Tag="Hover_Pill"/>
+                                        <ComboBoxItem Content="直接展开卡片（旧通知收为气泡）" Tag="Card_Bubble"/>
+                                        <ComboBoxItem Content="直接展开卡片（旧通知收为短胶囊）" Tag="Card_Pill"/>
                                     </ComboBox>
                                 </Grid>
 
@@ -465,6 +578,78 @@
                             </StackPanel>
                         </Border>
 
+                        <TextBlock Text="独立通知动效（无音乐播放时）" Style="{StaticResource SectionTitle}"/>
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <Grid Margin="0,2,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="弹出与收回" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbStandaloneNotifAnim" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="默认弹出（弹出下滑 + 收回左右向中间收拢）" Tag="Default"/>
+                                        <ComboBoxItem Content="光束裂开 / 消散（中心线裂开 + 对称收拢消散）" Tag="BeamSplit"/>
+                                    </ComboBox>
+                                </Grid>
+                                <TextBlock Text="未播放音乐时生效：默认模式弹出带下滑与果冻回弹，收回时左右向中心收拢；光束模式从中心线向两侧裂开，收回时对称靠拢成线并消散。"
+                                           Foreground="{DynamicResource ThemeTextSubtle}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="有音乐播放时（液态分裂与悬停）" Style="{StaticResource SectionTitle}"/>
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <CheckBox x:Name="ChkLiquidSplit" Content="启用液态雨滴 / 细胞分裂动效（拉丝水桥 + 果冻回弹 + 融化收回）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+
+                                <Grid Margin="0,6,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="悬停展开/缩放" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbHoverExpandSpeed" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="轻快干脆（约 220ms）" Tag="Fast"/>
+                                        <ComboBoxItem Content="丝滑自然（约 340ms，推荐）" Tag="Smooth"/>
+                                        <ComboBoxItem Content="柔和舒缓（约 520ms）" Tag="Slow"/>
+                                    </ComboBox>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="通用动画节奏与弹性（默认与光束模式共用）" Style="{StaticResource SectionTitle}"/>
+                        <Border Style="{StaticResource CardBorder}">
+                            <StackPanel>
+                                <Grid Margin="0,2,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="通用动画节奏" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbLiquidSplitSpeed" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="苹果丝滑果冻（约 450ms，推荐）" Tag="Smooth"/>
+                                        <ComboBoxItem Content="轻快干脆（约 280ms）" Tag="Fast"/>
+                                        <ComboBoxItem Content="柔和慢速液态（约 650ms）" Tag="Slow"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <Grid Margin="0,2,0,2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="通用果冻弹性" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbJellyBounce" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="标准苹果果冻（适度过冲与果冻回弹，推荐）" Tag="Standard"/>
+                                        <ComboBoxItem Content="柔和微弹（克制优雅）" Tag="Soft"/>
+                                        <ComboBoxItem Content="超 Q 弹跳（更强果冻形变与多段弹跳）" Tag="Bouncy"/>
+                                    </ComboBox>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
                         <TextBlock Text="分组与交互行为" Style="{StaticResource SectionTitle}"/>
                         <Border Style="{StaticResource CardBorder}">
                             <StackPanel>
@@ -474,6 +659,12 @@
                                 <CheckBox x:Name="ChkNotifClickOpen" Content="左键点击通知跳转源应用并关闭（右键可立即关闭）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                                 <CheckBox x:Name="ChkNotifPauseHover" Content="鼠标悬停通知时暂停倒计时并保持显示" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
                                 <CheckBox x:Name="ChkSuppressBanners" Content="自动静音 Windows 原生通知横幅（关闭或退出时自动恢复）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                                <CheckBox x:Name="ChkWeChatAdapter" Content="适配微信自绘弹窗与任务栏提醒（无侵入监听，不走系统通知中心时兜底）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+                                <TextBlock Text="提示：微信保留在后台（未隐藏到托盘）时可自动提取发送人与消息摘要；若已隐藏到托盘，将显示微信新消息提醒，点击可直接打开微信。"
+                                           Foreground="{DynamicResource ThemeTextSubtle}"
+                                           FontSize="11"
+                                           TextWrapping="Wrap"
+                                           Margin="25,-2,0,4"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -554,17 +745,6 @@
                                     <TextBlock Text="背景不透明度" Style="{StaticResource RowLabel}"/>
                                     <Slider x:Name="SldIslandOpacity" Grid.Column="1" Minimum="0.25" Maximum="1.0" SmallChange="0.05" LargeChange="0.1" ValueChanged="OnSliderChanged"/>
                                     <TextBlock x:Name="ValIslandOpacity" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
-                                </Grid>
-
-                                <Grid Margin="0,4">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="110"/>
-                                        <ColumnDefinition Width="*"/>
-                                        <ColumnDefinition Width="Auto"/>
-                                    </Grid.ColumnDefinitions>
-                                    <TextBlock Text="顶部边距" Style="{StaticResource RowLabel}"/>
-                                    <Slider x:Name="SldIslandTop" Grid.Column="1" Minimum="0" Maximum="80" SmallChange="1" LargeChange="5" ValueChanged="OnSliderChanged"/>
-                                    <TextBlock x:Name="ValIslandTop" Grid.Column="2" Style="{StaticResource ValueLabel}"/>
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -692,12 +872,13 @@
         </Grid>
 
         <!-- Footer -->
-        <Border Grid.Row="1" Background="#161820" BorderBrush="#18FFFFFF" BorderThickness="0,1,0,0" Padding="20,10">
+        <Border Grid.Row="1" Background="{DynamicResource ThemeSidebarBg}" BorderBrush="{DynamicResource ThemeDivider}" BorderThickness="0,1,0,0" Padding="20,10">
             <Grid>
-                <TextBlock Text="所有调整实时生效 · 关闭窗口自动释放内存" FontSize="12" Foreground="#7AFFFFFF" VerticalAlignment="Center"/>
+                <TextBlock Text="所有调整实时生效 · 关闭窗口自动释放内存" FontSize="12" Foreground="{DynamicResource ThemeTextSubtle}" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BtnNotifPreview" Content="预览通知效果" Style="{StaticResource FlatBtn}" Margin="0,0,10,0" Click="PreviewNotification_Click"/>
                     <Button Content="打开歌词" Style="{StaticResource FlatBtn}" Margin="0,0,10,0" Click="OpenFullscreen_Click"/>
-                    <Button Content="完成" Style="{StaticResource FlatBtn}" Background="#1DB954" Foreground="#FF0A0B0E" FontWeight="SemiBold" Width="76" Click="Close_Click"/>
+                    <Button Content="完成" Style="{StaticResource PrimaryBtn}" Width="76" Click="Close_Click"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -705,15 +886,15 @@
         <!-- Interactive Onboarding Wizard Overlay -->
         <Grid x:Name="OnboardingOverlay"
               Grid.RowSpan="2"
-              Background="#CC0A0B0F"
+              Background="{DynamicResource ThemeOverlayScrim}"
               Visibility="Collapsed">
             <Border Width="480"
                     VerticalAlignment="Center"
                     HorizontalAlignment="Center"
-                    Background="#1B1E28"
-                    BorderBrush="#381DB954"
+                    Background="{DynamicResource ThemePopupBg}"
+                    BorderBrush="{DynamicResource ThemePopupBorder}"
                     BorderThickness="1"
-                    CornerRadius="16"
+                    CornerRadius="14"
                     Padding="24,20">
                 <StackPanel>
                     <Grid Margin="0,0,0,12">
@@ -725,7 +906,7 @@
                                    Text="新手引导 · 第 1 / 4 步"
                                    FontSize="12"
                                    FontWeight="SemiBold"
-                                   Foreground="#1DB954"
+                                   Foreground="{DynamicResource ThemeAccentSoftFg}"
                                    VerticalAlignment="Center"/>
                         <Button Content="跳过"
                                 Style="{StaticResource FlatBtn}"
@@ -744,12 +925,12 @@
                                Text="欢迎使用 浮光 (DriftLight)"
                                FontSize="18"
                                FontWeight="Bold"
-                               Foreground="#FFFFFFFF"
+                               Foreground="{DynamicResource ThemeTextPrimary}"
                                Margin="0,0,0,8"/>
 
                     <TextBlock x:Name="TxtGuideBody"
                                FontSize="13"
-                               Foreground="#D8FFFFFF"
+                               Foreground="{DynamicResource ThemeTextSecondary}"
                                TextWrapping="Wrap"
                                LineHeight="22"
                                Margin="0,0,0,14"/>
@@ -761,8 +942,9 @@
                         <Button x:Name="BtnGuideAction1"
                                 Content="立即预览通知效果"
                                 Style="{StaticResource FlatBtn}"
-                                Background="#261DB954"
-                                Foreground="#FF6EE798"
+                                Background="{DynamicResource ThemeAccentSoftBg}"
+                                Foreground="{DynamicResource ThemeAccentSoftFg}"
+                                BorderThickness="0"
                                 Margin="0,0,8,0"
                                 Click="GuideAction1_Click"/>
                         <Button x:Name="BtnGuideAction2"
@@ -772,7 +954,7 @@
                                 Click="GuideAction2_Click"/>
                     </StackPanel>
 
-                    <Border Height="1" Background="#1AFFFFFF" Margin="0,0,0,14"/>
+                    <Border Height="1" Background="{DynamicResource ThemeDivider}" Margin="0,0,0,14"/>
 
                     <Grid>
                         <Button x:Name="BtnGuidePrev"
@@ -783,10 +965,7 @@
                                 Click="GuidePrev_Click"/>
                         <Button x:Name="BtnGuideNext"
                                 Content="下一步"
-                                Style="{StaticResource FlatBtn}"
-                                Background="#1DB954"
-                                Foreground="#FF0A0B0E"
-                                FontWeight="SemiBold"
+                                Style="{StaticResource PrimaryBtn}"
                                 HorizontalAlignment="Right"
                                 Width="96"
                                 Click="GuideNext_Click"/>

@@ -20,9 +20,11 @@ public sealed class AppSettings
     public string NotificationStyle { get; set; } = "HoverExpand"; // HoverExpand, Card, Compact
     public string NotificationSplitStyle { get; set; } = "Bubble"; // Bubble, PeekThenBubble, Pill
     public bool EnableLiquidSplitAnimation { get; set; } = true;
+    public string StandaloneNotificationAnimation { get; set; } = "Default"; // Default, BeamSplit
     public string LiquidSplitSpeed { get; set; } = "Smooth"; // Fast, Smooth, Slow
+    public string HoverExpandSpeed { get; set; } = "Smooth"; // Fast, Smooth, Slow
     public string JellyBounceLevel { get; set; } = "Standard"; // Soft, Standard, Bouncy
-    public string NotificationSide { get; set; } = "Right"; // Right, Left, Both
+    public string NotificationSide { get; set; } = "Both"; // 统一两侧交替弹出
     public int MaxSplitNotifications { get; set; } = 3;
     public bool GroupNotificationsByApp { get; set; } = true;
     public bool NotificationPersistent { get; set; } = false;
@@ -31,6 +33,7 @@ public sealed class AppSettings
     public bool NotificationClickToOpen { get; set; } = true;
     public bool NotificationPauseOnHover { get; set; } = true;
     public bool SuppressSystemNotifBanners { get; set; } = false;
+    public bool EnableWeChatNotificationAdapter { get; set; } = true;
     public bool HasShownCtrlDragTip { get; set; } = false;
 
     public int GetTrackOffsetMs(string? cacheKey)

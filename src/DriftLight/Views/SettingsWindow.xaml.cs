@@ -1,5 +1,9 @@
 using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
 using DriftLight.Models;
+using DriftLight.Services;
+using WpfColor = System.Windows.Media.Color;
 
 namespace DriftLight.Views;
 
@@ -20,7 +24,106 @@ public partial class SettingsWindow : Window
     {
         _settings = settings;
         InitializeComponent();
+        SourceInitialized += (_, _) => ApplyTheme();
         LoadValues();
+    }
+
+    /// <summary>同步设置页所有语义色板与 Win11 原生标题栏/外边框颜色，严格跟随当前 IslandTheme。</summary>
+    public void ApplyTheme()
+    {
+        var p = ThemeHelper.ResolveIslandTheme(_settings.IslandTheme);
+        var accent = p.AccentColor;
+
+        void SetBrush(string key, WpfColor c)
+        {
+            var b = new SolidColorBrush(c);
+            b.Freeze();
+            Resources[key] = b;
+        }
+
+        WpfColor captionColor;
+        WpfColor winBorderColor;
+
+        if (p.IsLight)
+        {
+            var winBg = WpfColor.FromRgb(0xF5, 0xF6, 0xFA);
+            var sideBg = WpfColor.FromRgb(0xED, 0xF0, 0xF5);
+            var cardBg = WpfColor.FromRgb(0xFF, 0xFF, 0xFF);
+            captionColor = sideBg;
+            winBorderColor = WpfColor.FromRgb(0xD8, 0xDD, 0xE6);
+
+            SetBrush("ThemeWindowBg", winBg);
+            SetBrush("ThemeSidebarBg", sideBg);
+            SetBrush("ThemeCardBg", cardBg);
+            SetBrush("ThemeCardBorder", WpfColor.FromArgb(0x16, 0x00, 0x00, 0x00));
+            SetBrush("ThemeDivider", WpfColor.FromArgb(0x14, 0x00, 0x00, 0x00));
+            SetBrush("ThemeTextPrimary", WpfColor.FromRgb(0x16, 0x18, 0x1E));
+            SetBrush("ThemeTextSecondary", WpfColor.FromRgb(0x4A, 0x50, 0x5E));
+            SetBrush("ThemeTextSubtle", WpfColor.FromRgb(0x6B, 0x72, 0x80));
+            SetBrush("ThemeControlBg", WpfColor.FromRgb(0xF0, 0xF2, 0xF7));
+            SetBrush("ThemeControlHoverBg", WpfColor.FromRgb(0xE5, 0xE9, 0xF2));
+            SetBrush("ThemeControlBorder", WpfColor.FromArgb(0x1E, 0x00, 0x00, 0x00));
+            SetBrush("ThemeControlHoverBorder", WpfColor.FromArgb(0x36, 0x00, 0x00, 0x00));
+            SetBrush("ThemeNavHoverBg", WpfColor.FromArgb(0x0E, 0x00, 0x00, 0x00));
+            SetBrush("ThemeNavActiveBg", WpfColor.FromRgb(0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeAccent", accent);
+            SetBrush("ThemeAccentSoftBg", WpfColor.FromArgb(0x1A, accent.R, accent.G, accent.B));
+            SetBrush("ThemeAccentSoftFg", WpfColor.FromRgb(0x11, 0x7A, 0x37));
+            SetBrush("ThemeAccentButtonFg", WpfColor.FromRgb(0xFF, 0xFF, 0xFF));
+            SetBrush("ThemePopupBg", WpfColor.FromRgb(0xFF, 0xFF, 0xFF));
+            SetBrush("ThemePopupBorder", WpfColor.FromArgb(0x20, 0x00, 0x00, 0x00));
+            SetBrush("ThemeWarningBg", WpfColor.FromArgb(0x18, 0xD9, 0x77, 0x06));
+            SetBrush("ThemeWarningBorder", WpfColor.FromArgb(0x38, 0xD9, 0x77, 0x06));
+            SetBrush("ThemeWarningFg", WpfColor.FromRgb(0xB4, 0x53, 0x09));
+            SetBrush("ThemeOverlayScrim", WpfColor.FromArgb(0x72, 0x0F, 0x17, 0x2A));
+            SetBrush("ThemeScrollThumb", WpfColor.FromArgb(0x2A, 0x00, 0x00, 0x00));
+            SetBrush("ThemeSliderTrack", WpfColor.FromArgb(0x20, 0x00, 0x00, 0x00));
+        }
+        else
+        {
+            static byte Lift(byte v, int d) => (byte)Math.Clamp(v + d, 0, 255);
+            var bg = p.BackgroundRgb;
+            var winBg = WpfColor.FromRgb(Lift(bg.R, 6), Lift(bg.G, 7), Lift(bg.B, 9));
+            var sideBg = WpfColor.FromRgb(Lift(bg.R, 11), Lift(bg.G, 12), Lift(bg.B, 16));
+            var cardBg = WpfColor.FromRgb(Lift(bg.R, 16), Lift(bg.G, 18), Lift(bg.B, 23));
+            var ctrlBg = WpfColor.FromRgb(Lift(bg.R, 24), Lift(bg.G, 27), Lift(bg.B, 34));
+            var ctrlHover = WpfColor.FromRgb(Lift(bg.R, 34), Lift(bg.G, 38), Lift(bg.B, 48));
+            captionColor = sideBg;
+            winBorderColor = WpfColor.FromRgb(Lift(bg.R, 24), Lift(bg.G, 26), Lift(bg.B, 34));
+
+            SetBrush("ThemeWindowBg", winBg);
+            SetBrush("ThemeSidebarBg", sideBg);
+            SetBrush("ThemeCardBg", cardBg);
+            SetBrush("ThemeCardBorder", WpfColor.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeDivider", WpfColor.FromArgb(0x14, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeTextPrimary", p.PrimaryText);
+            SetBrush("ThemeTextSecondary", p.SecondaryText);
+            SetBrush("ThemeTextSubtle", p.SubtleText);
+            SetBrush("ThemeControlBg", ctrlBg);
+            SetBrush("ThemeControlHoverBg", ctrlHover);
+            SetBrush("ThemeControlBorder", WpfColor.FromArgb(0x1A, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeControlHoverBorder", WpfColor.FromArgb(0x2E, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeNavHoverBg", WpfColor.FromArgb(0x12, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeNavActiveBg", ctrlBg);
+            SetBrush("ThemeAccent", accent);
+            SetBrush("ThemeAccentSoftBg", WpfColor.FromArgb(0x22, accent.R, accent.G, accent.B));
+            SetBrush("ThemeAccentSoftFg", WpfColor.FromRgb(Lift(accent.R, 56), Lift(accent.G, 56), Lift(accent.B, 56)));
+            SetBrush("ThemeAccentButtonFg", WpfColor.FromRgb(0x09, 0x10, 0x0C));
+            SetBrush("ThemePopupBg", sideBg);
+            SetBrush("ThemePopupBorder", WpfColor.FromArgb(0x20, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeWarningBg", WpfColor.FromArgb(0x18, 0xE8, 0xA8, 0x38));
+            SetBrush("ThemeWarningBorder", WpfColor.FromArgb(0x3C, 0xE8, 0xA8, 0x38));
+            SetBrush("ThemeWarningFg", WpfColor.FromRgb(0xF2, 0xC2, 0x65));
+            SetBrush("ThemeOverlayScrim", WpfColor.FromArgb(0xB8, 0x08, 0x0A, 0x0E));
+            SetBrush("ThemeScrollThumb", WpfColor.FromArgb(0x2C, 0xFF, 0xFF, 0xFF));
+            SetBrush("ThemeSliderTrack", WpfColor.FromArgb(0x24, 0xFF, 0xFF, 0xFF));
+        }
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        if (hwnd != IntPtr.Zero)
+        {
+            ThemeHelper.ApplyWindowTheme(hwnd, p, captionColor, winBorderColor);
+        }
     }
 
     public void UpdateOffsetLabel(string text)
@@ -31,9 +134,9 @@ public partial class SettingsWindow : Window
     public void UpdateNotificationStatus(string statusText, bool isListening, string? guidanceText = null)
     {
         TxtNotifStatus.Text = statusText;
-        TxtNotifStatus.Foreground = isListening
-            ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1D, 0xB9, 0x54))
-            : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xA8, 0x38));
+        TxtNotifStatus.SetResourceReference(
+            System.Windows.Controls.TextBlock.ForegroundProperty,
+            isListening ? "ThemeAccentSoftFg" : "ThemeWarningFg");
 
         if (!isListening && !string.IsNullOrWhiteSpace(guidanceText))
         {
@@ -53,10 +156,10 @@ public partial class SettingsWindow : Window
         {
             // Notifications
             ChkNotifEnabled.IsChecked = _settings.EnableNotifications;
-            SelectComboTag(CmbNotifStyle, _settings.NotificationStyle);
-            SelectComboTag(CmbNotifSplitStyle, _settings.NotificationSplitStyle);
-            SelectComboTag(CmbNotifSide, _settings.NotificationSide);
+            SelectComboTag(CmbNotifDisplayMode, ToDisplayModeTag(_settings.NotificationStyle, _settings.NotificationSplitStyle));
             ChkLiquidSplit.IsChecked = _settings.EnableLiquidSplitAnimation;
+            SelectComboTag(CmbStandaloneNotifAnim, _settings.StandaloneNotificationAnimation);
+            SelectComboTag(CmbHoverExpandSpeed, _settings.HoverExpandSpeed);
             SelectComboTag(CmbLiquidSplitSpeed, _settings.LiquidSplitSpeed);
             SelectComboTag(CmbJellyBounce, _settings.JellyBounceLevel);
             SldMaxSplitNotifs.Value = Math.Clamp(_settings.MaxSplitNotifications, SldMaxSplitNotifs.Minimum, SldMaxSplitNotifs.Maximum);
@@ -67,6 +170,7 @@ public partial class SettingsWindow : Window
             ChkNotifClickOpen.IsChecked = _settings.NotificationClickToOpen;
             ChkNotifPauseHover.IsChecked = _settings.NotificationPauseOnHover;
             ChkSuppressBanners.IsChecked = _settings.SuppressSystemNotifBanners;
+            ChkWeChatAdapter.IsChecked = _settings.EnableWeChatNotificationAdapter;
 
             // Dynamic Island
             SelectComboTag(CmbIslandTheme, _settings.IslandTheme);
@@ -81,7 +185,6 @@ public partial class SettingsWindow : Window
             SldIslandWidth.Value = Math.Clamp(_settings.IslandMaxWidth, SldIslandWidth.Minimum, SldIslandWidth.Maximum);
             SldIslandFont.Value = Math.Clamp(_settings.IslandFontSize, SldIslandFont.Minimum, SldIslandFont.Maximum);
             SldIslandOpacity.Value = Math.Clamp(_settings.IslandBackgroundOpacity, SldIslandOpacity.Minimum, SldIslandOpacity.Maximum);
-            SldIslandTop.Value = Math.Clamp(_settings.IslandTopOffset, SldIslandTop.Minimum, SldIslandTop.Maximum);
 
             // Fullscreen
             ChkFullscreenAlbum.IsChecked = _settings.FullscreenShowAlbumPanel;
@@ -96,20 +199,7 @@ public partial class SettingsWindow : Window
             ChkAutoExit.IsChecked = _settings.AutoExitWhenSpotifyCloses;
 
             UpdateValueLabels();
-        }
-        finally
-        {
-            _loading = false;
-        }
-    }
-
-    public void SyncIslandPositionFromModel()
-    {
-        _loading = true;
-        try
-        {
-            SldIslandTop.Value = Math.Clamp(_settings.IslandTopOffset, SldIslandTop.Minimum, SldIslandTop.Maximum);
-            ValIslandTop.Text = $"{Math.Round(_settings.IslandTopOffset):0} px";
+            ApplyTheme();
         }
         finally
         {
@@ -126,7 +216,6 @@ public partial class SettingsWindow : Window
         ValIslandWidth.Text = $"{Math.Round(SldIslandWidth.Value):0} px";
         ValIslandFont.Text = $"{SldIslandFont.Value:0.0} pt";
         ValIslandOpacity.Text = $"{Math.Round(SldIslandOpacity.Value * 100):0}%";
-        ValIslandTop.Text = $"{Math.Round(_settings.IslandTopOffset):0} px";
 
         ValFsFont.Text = $"{Math.Round(SldFsFont.Value):0} pt";
         ValFsBlur.Text = $"{Math.Round(SldFsBlur.Value):0}";
@@ -138,10 +227,12 @@ public partial class SettingsWindow : Window
         if (_loading || !IsInitialized) return;
 
         _settings.EnableNotifications = ChkNotifEnabled.IsChecked == true;
-        _settings.NotificationStyle = GetSelectedComboTag(CmbNotifStyle, "HoverExpand");
-        _settings.NotificationSplitStyle = GetSelectedComboTag(CmbNotifSplitStyle, "Bubble");
-        _settings.NotificationSide = GetSelectedComboTag(CmbNotifSide, "Right");
+        var (notifStyle, splitStyle) = FromDisplayModeTag(GetSelectedComboTag(CmbNotifDisplayMode, "Hover_Bubble"));
+        _settings.NotificationStyle = notifStyle;
+        _settings.NotificationSplitStyle = splitStyle;
         _settings.EnableLiquidSplitAnimation = ChkLiquidSplit.IsChecked == true;
+        _settings.StandaloneNotificationAnimation = GetSelectedComboTag(CmbStandaloneNotifAnim, "Default");
+        _settings.HoverExpandSpeed = GetSelectedComboTag(CmbHoverExpandSpeed, "Smooth");
         _settings.LiquidSplitSpeed = GetSelectedComboTag(CmbLiquidSplitSpeed, "Smooth");
         _settings.JellyBounceLevel = GetSelectedComboTag(CmbJellyBounce, "Standard");
         _settings.MaxSplitNotifications = (int)Math.Round(SldMaxSplitNotifs.Value);
@@ -152,6 +243,7 @@ public partial class SettingsWindow : Window
         _settings.NotificationClickToOpen = ChkNotifClickOpen.IsChecked == true;
         _settings.NotificationPauseOnHover = ChkNotifPauseHover.IsChecked == true;
         _settings.SuppressSystemNotifBanners = ChkSuppressBanners.IsChecked == true;
+        _settings.EnableWeChatNotificationAdapter = ChkWeChatAdapter.IsChecked == true;
 
         _settings.IslandTheme = GetSelectedComboTag(CmbIslandTheme, "System");
         _settings.ShowDynamicIsland = ChkIslandEnabled.IsChecked == true;
@@ -165,10 +257,6 @@ public partial class SettingsWindow : Window
         _settings.IslandMaxWidth = Math.Round(SldIslandWidth.Value);
         _settings.IslandFontSize = Math.Round(SldIslandFont.Value, 1);
         _settings.IslandBackgroundOpacity = Math.Round(SldIslandOpacity.Value, 2);
-        if (ReferenceEquals(sender, SldIslandTop))
-        {
-            _settings.IslandTopOffset = Math.Round(SldIslandTop.Value);
-        }
 
         _settings.FullscreenShowAlbumPanel = ChkFullscreenAlbum.IsChecked == true;
         _settings.FullscreenFontSize = Math.Round(SldFsFont.Value);
@@ -180,6 +268,7 @@ public partial class SettingsWindow : Window
         _settings.AutoExitWhenSpotifyCloses = ChkAutoExit.IsChecked == true;
 
         UpdateValueLabels();
+        ApplyTheme();
         SettingsUpdated?.Invoke();
     }
 
@@ -246,8 +335,9 @@ public partial class SettingsWindow : Window
 
         _settings.NotificationStyle = defaults.NotificationStyle;
         _settings.NotificationSplitStyle = defaults.NotificationSplitStyle;
-        _settings.NotificationSide = defaults.NotificationSide;
         _settings.EnableLiquidSplitAnimation = defaults.EnableLiquidSplitAnimation;
+        _settings.StandaloneNotificationAnimation = defaults.StandaloneNotificationAnimation;
+        _settings.HoverExpandSpeed = defaults.HoverExpandSpeed;
         _settings.LiquidSplitSpeed = defaults.LiquidSplitSpeed;
         _settings.JellyBounceLevel = defaults.JellyBounceLevel;
         _settings.MaxSplitNotifications = defaults.MaxSplitNotifications;
@@ -258,6 +348,7 @@ public partial class SettingsWindow : Window
         _settings.NotificationClickToOpen = defaults.NotificationClickToOpen;
         _settings.NotificationPauseOnHover = defaults.NotificationPauseOnHover;
         _settings.SuppressSystemNotifBanners = defaults.SuppressSystemNotifBanners;
+        _settings.EnableWeChatNotificationAdapter = defaults.EnableWeChatNotificationAdapter;
 
         _settings.IslandTheme = defaults.IslandTheme;
         _settings.IslandLocked = defaults.IslandLocked;
@@ -421,6 +512,32 @@ public partial class SettingsWindow : Window
                 BtnGuideAction2.Visibility = Visibility.Visible;
                 break;
         }
+    }
+
+    private static string ToDisplayModeTag(string? notifStyle, string? splitStyle)
+    {
+        bool isCard = string.Equals(notifStyle, "Card", StringComparison.OrdinalIgnoreCase);
+        bool isPill = string.Equals(splitStyle, "Pill", StringComparison.OrdinalIgnoreCase);
+        bool isPeek = string.Equals(splitStyle, "PeekThenBubble", StringComparison.OrdinalIgnoreCase);
+
+        if (isCard)
+            return isPill ? "Card_Pill" : "Card_Bubble";
+
+        if (isPeek) return "Hover_PeekThenBubble";
+        if (isPill) return "Hover_Pill";
+        return "Hover_Bubble";
+    }
+
+    private static (string NotificationStyle, string NotificationSplitStyle) FromDisplayModeTag(string tag)
+    {
+        return tag switch
+        {
+            "Hover_PeekThenBubble" => ("HoverExpand", "PeekThenBubble"),
+            "Hover_Pill" => ("HoverExpand", "Pill"),
+            "Card_Bubble" => ("Card", "Bubble"),
+            "Card_Pill" => ("Card", "Pill"),
+            _ => ("HoverExpand", "Bubble")
+        };
     }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Close();

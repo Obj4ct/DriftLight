@@ -336,12 +336,15 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
 
-                                <Border Grid.Column="0"
+                                <Border x:Name="NotifCompactIconBox"
+                                        Grid.Column="0"
                                         Width="24" Height="24"
                                         CornerRadius="7"
                                         Background="#1FFFFFFF"
                                         VerticalAlignment="Center"
                                         Margin="0,0,10,0"
+                                        UseLayoutRounding="True"
+                                        SnapsToDevicePixels="True"
                                         ClipToBounds="True">
                                     <Image x:Name="NotifCompactIcon"
                                            Width="24" Height="24"
@@ -385,6 +388,85 @@
                   VerticalAlignment="Top"
                   Fill="#F20B0C10"
                   Data="M 0,0 L 16,0 C 7.16,0 0,7.16 0,16 Z"/>
+
+            <!-- Beam Split / Dissipate Animation Overlay (Standalone Notification Mode) -->
+            <Grid x:Name="BeamOverlayHost"
+                  Grid.Column="1"
+                  IsHitTestVisible="False"
+                  Panel.ZIndex="10"
+                  Visibility="Collapsed"
+                  ClipToBounds="False">
+                <!-- Center glowing beam line (emerge & dissipate stages) -->
+                <Border x:Name="BeamCenterLine"
+                        Height="2.5"
+                        HorizontalAlignment="Stretch"
+                        VerticalAlignment="Center"
+                        CornerRadius="1.5"
+                        RenderTransformOrigin="0.5,0.5"
+                        Opacity="0">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0.5" EndPoint="1,0.5">
+                            <GradientStop Color="#00A8D8FF" Offset="0.0"/>
+                            <GradientStop Color="#CCF2F8FF" Offset="0.25"/>
+                            <GradientStop Color="#FFFFFFFF" Offset="0.5"/>
+                            <GradientStop Color="#CCF2F8FF" Offset="0.75"/>
+                            <GradientStop Color="#00A8D8FF" Offset="1.0"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect>
+                        <DropShadowEffect Color="#FF8AC8FF" BlurRadius="12" ShadowDepth="0" Opacity="0.9"/>
+                    </Border.Effect>
+                    <Border.RenderTransform>
+                        <ScaleTransform x:Name="BeamCenterScale" ScaleX="0" ScaleY="1"/>
+                    </Border.RenderTransform>
+                </Border>
+
+                <!-- Left vertical split beam edge -->
+                <Border x:Name="BeamLineLeft"
+                        Width="2.5"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Stretch"
+                        Margin="0,2,0,2"
+                        CornerRadius="1.5"
+                        Opacity="0">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                            <GradientStop Color="#00A8D8FF" Offset="0.0"/>
+                            <GradientStop Color="#E6FFFFFF" Offset="0.5"/>
+                            <GradientStop Color="#00A8D8FF" Offset="1.0"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect>
+                        <DropShadowEffect Color="#FF8AC8FF" BlurRadius="10" ShadowDepth="0" Opacity="0.85"/>
+                    </Border.Effect>
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="BeamLeftTranslate" X="0" Y="0"/>
+                    </Border.RenderTransform>
+                </Border>
+
+                <!-- Right vertical split beam edge -->
+                <Border x:Name="BeamLineRight"
+                        Width="2.5"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Stretch"
+                        Margin="0,2,0,2"
+                        CornerRadius="1.5"
+                        Opacity="0">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0.5,0" EndPoint="0.5,1">
+                            <GradientStop Color="#00A8D8FF" Offset="0.0"/>
+                            <GradientStop Color="#E6FFFFFF" Offset="0.5"/>
+                            <GradientStop Color="#00A8D8FF" Offset="1.0"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect>
+                        <DropShadowEffect Color="#FF8AC8FF" BlurRadius="10" ShadowDepth="0" Opacity="0.85"/>
+                    </Border.Effect>
+                    <Border.RenderTransform>
+                        <TranslateTransform x:Name="BeamRightTranslate" X="0" Y="0"/>
+                    </Border.RenderTransform>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- Right Split Notification Bubbles Host -->

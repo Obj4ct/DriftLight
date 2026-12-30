@@ -18,6 +18,7 @@ public sealed class IslandNotificationItem
     public string Title { get; init; } = string.Empty;
     public string Body { get; init; } = string.Empty;
     public BitmapImage? AppIcon { get; init; }
+    public IntPtr SourceWindowHandle { get; init; }
     public bool IsDemo { get; init; }
 }
 
@@ -273,7 +274,7 @@ public sealed class NotificationService : IDisposable
                 if (string.IsNullOrWhiteSpace(title) && string.IsNullOrWhiteSpace(body)) continue;
 
                 string appName = ExtractFriendlyAppName(primaryId);
-                BitmapImage? icon = TryExtractExeIcon(primaryId);
+                BitmapImage? icon = ResolveAppIcon(primaryId, payloadXml);
 
                 newItems.Add(new IslandNotificationItem
                 {
@@ -369,12 +370,61 @@ public sealed class NotificationService : IDisposable
         return string.IsNullOrWhiteSpace(clean) ? "系统通知" : clean;
     }
 
+    private static readonly object IconCacheGate = new();
+    private static readonly Dictionary<string, BitmapImage?> IconCache = new(StringComparer.OrdinalIgnoreCase);
+
+    private static BitmapImage? ResolveAppIcon(string primaryId, string payloadXml)
+    {
+        if (!string.IsNullOrWhiteSpace(primaryId))
+        {
+            lock (IconCacheGate)
+            {
+                if (IconCache.TryGetValue(primaryId, out var cached))
+                    return cached;
+            }
+
+            BitmapImage? resolved = TryExtractExeIcon(primaryId)
+                                    ?? TryExtractAppsFolderIcon(primaryId);
+
+            if (resolved is not null)
+            {
+                lock (IconCacheGate)
+                {
+                    IconCache[primaryId] = resolved;
+                }
+                return resolved;
+            }
+        }
+
+        return TryExtractToastLogoOverride(payloadXml);
+    }
+
+    private static string ExpandKnownFolderPath(string path)
+    {
+        string expanded = Environment.ExpandEnvironmentVariables(path);
+        // 常见 Windows Known Folder GUID 映射（wpndatabase.db 中的 PrimaryId 常使用这些前缀）
+        (string Guid, string EnvPath)[] map =
+        [
+            ("{6D809377-6AF0-444B-8957-A3773F02200E}", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles)),
+            ("{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}", Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86)),
+            ("{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}", Environment.GetFolderPath(Environment.SpecialFolder.System)),
+            ("{F38BF404-1D43-42F2-9305-67DE0B28FC23}", Environment.GetFolderPath(Environment.SpecialFolder.Windows)),
+            ("{A77F5D77-2E2B-44C3-A6A2-ABA601054A51}", Environment.GetFolderPath(Environment.SpecialFolder.Programs))
+        ];
+        foreach (var (guid, target) in map)
+        {
+            if (!string.IsNullOrEmpty(target) && expanded.StartsWith(guid, StringComparison.OrdinalIgnoreCase))
+                return target + expanded[guid.Length..];
+        }
+        return expanded;
+    }
+
     private static BitmapImage? TryExtractExeIcon(string primaryId)
     {
         if (string.IsNullOrWhiteSpace(primaryId)) return null;
         try
         {
-            string candidate = Environment.ExpandEnvironmentVariables(primaryId);
+            string candidate = ExpandKnownFolderPath(primaryId);
             if (!candidate.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || !File.Exists(candidate))
                 return null;
 
@@ -390,6 +440,98 @@ public sealed class NotificationService : IDisposable
             return null;
         }
     }
+
+    /// <summary>
+    /// 通过 shell:AppsFolder\{AUMID} + IShellItemImageFactory 获取应用图标。
+    /// 同时支持 UWP/商店应用 与 带开始菜单快捷方式的桌面应用（Chrome/Edge/微信/QQ/VS Code 等）。
+    /// </summary>
+    private static BitmapImage? TryExtractAppsFolderIcon(string primaryId)
+    {
+        if (string.IsNullOrWhiteSpace(primaryId)) return null;
+        IntPtr hBitmap = IntPtr.Zero;
+        object? itemObj = null;
+        try
+        {
+            var iid = typeof(IShellItemImageFactory).GUID;
+            int hr = SHCreateItemFromParsingName($"shell:AppsFolder\\{primaryId}", IntPtr.Zero, ref iid, out itemObj);
+            if (hr != 0 || itemObj is not IShellItemImageFactory factory)
+                return null;
+
+            // SIIGBF_BIGGERSIZEOK (0x1) 保留高分辨率图标/Logo（UWP 与 Win32 均适用）
+            hr = factory.GetImage(new NativeSize { cx = 64, cy = 64 }, 0x01, out hBitmap);
+            if (hr != 0 || hBitmap == IntPtr.Zero)
+                return null;
+
+            var src = System.Windows.Interop.Imaging.CreateBitmapSourceFromHBitmap(
+                hBitmap,
+                IntPtr.Zero,
+                System.Windows.Int32Rect.Empty,
+                BitmapSizeOptions.FromEmptyOptions());
+
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(src));
+            using var ms = new MemoryStream();
+            encoder.Save(ms);
+            return ImageHelper.DecodeThumbnail(ms.ToArray(), 64);
+        }
+        catch
+        {
+            return null;
+        }
+        finally
+        {
+            if (hBitmap != IntPtr.Zero) DeleteObject(hBitmap);
+            if (itemObj is not null) Marshal.ReleaseComObject(itemObj);
+        }
+    }
+
+    private static BitmapImage? TryExtractToastLogoOverride(string payloadXml)
+    {
+        if (string.IsNullOrWhiteSpace(payloadXml)) return null;
+        try
+        {
+            var doc = XDocument.Parse(payloadXml);
+            var srcAttr = doc.Descendants()
+                .Where(e => e.Name.LocalName.Equals("image", StringComparison.OrdinalIgnoreCase))
+                .FirstOrDefault(e => string.Equals((string?)e.Attribute("placement"), "appLogoOverride", StringComparison.OrdinalIgnoreCase))
+                ?.Attribute("src")?.Value;
+            if (string.IsNullOrWhiteSpace(srcAttr)) return null;
+
+            string path = srcAttr;
+            if (Uri.TryCreate(srcAttr, UriKind.Absolute, out var uri) && uri.IsFile)
+                path = uri.LocalPath;
+
+            if (!File.Exists(path)) return null;
+            byte[] bytes = File.ReadAllBytes(path);
+            return bytes.Length > 0 ? ImageHelper.DecodeThumbnail(bytes, 64) : null;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct NativeSize { public int cx, cy; }
+
+    [ComImport]
+    [Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellItemImageFactory
+    {
+        [PreserveSig]
+        int GetImage(NativeSize size, int flags, out IntPtr phbm);
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    private static extern int SHCreateItemFromParsingName(
+        string pszPath,
+        IntPtr pbc,
+        ref Guid riid,
+        [MarshalAs(UnmanagedType.Interface)] out object ppv);
+
+    [DllImport("gdi32.dll")]
+    private static extern bool DeleteObject(IntPtr hObject);
 
     public static void OpenSystemNotificationSettings()
     {
@@ -630,22 +772,118 @@ public sealed class NotificationService : IDisposable
         _bannersMuted = false;
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool IsWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsIconic(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetWindowTextLength(IntPtr hWnd);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int GetClassName(IntPtr hWnd, StringBuilder lpClassName, int nMaxCount);
+
+    private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    private const int SW_SHOW = 5;
+    private const int SW_RESTORE = 9;
+
+    private static bool BringWindowToFront(IntPtr hwnd)
+    {
+        if (hwnd == IntPtr.Zero || !IsWindow(hwnd)) return false;
+        ShowWindow(hwnd, IsIconic(hwnd) ? SW_RESTORE : SW_SHOW);
+        SetForegroundWindow(hwnd);
+        return true;
+    }
+
+    private static bool TryActivateRunningExeProcess(string exePath)
+    {
+        string procName = Path.GetFileNameWithoutExtension(exePath);
+        if (string.IsNullOrWhiteSpace(procName)) return false;
+
+        var pids = new HashSet<uint>();
+        var procs = Process.GetProcessesByName(procName);
+        try
+        {
+            foreach (var p in procs)
+            {
+                pids.Add((uint)p.Id);
+                if (p.MainWindowHandle != IntPtr.Zero && BringWindowToFront(p.MainWindowHandle))
+                    return true;
+            }
+        }
+        finally
+        {
+            foreach (var p in procs) p.Dispose();
+        }
+
+        if (pids.Count == 0) return false;
+
+        // 主窗口被隐藏到托盘时 MainWindowHandle 为 0，枚举该进程现有的主窗口 HWND 并直接唤起，避免重复拉起新实例
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((hWnd, _) =>
+        {
+            GetWindowThreadProcessId(hWnd, out uint pid);
+            if (!pids.Contains(pid)) return true;
+
+            var sb = new StringBuilder(64);
+            GetClassName(hWnd, sb, sb.Capacity);
+            string cls = sb.ToString();
+            bool isMainClass = cls.Contains("MainWnd", StringComparison.OrdinalIgnoreCase) ||
+                               cls.Contains("MainWindow", StringComparison.OrdinalIgnoreCase) ||
+                               cls.Contains("mmui", StringComparison.OrdinalIgnoreCase);
+
+            if (isMainClass || GetWindowTextLength(hWnd) > 0)
+            {
+                found = hWnd;
+                return false;
+            }
+            return true;
+        }, IntPtr.Zero);
+
+        return found != IntPtr.Zero && BringWindowToFront(found);
+    }
+
     public static void TryActivateSourceApp(IslandNotificationItem item)
     {
         if (item.IsDemo) return;
         try
         {
+            // 1. 优先直接唤起已记录的源窗口句柄（绝不重复启动新实例）
+            if (item.SourceWindowHandle != IntPtr.Zero && BringWindowToFront(item.SourceWindowHandle))
+                return;
+
             if (!string.IsNullOrWhiteSpace(item.AppUserModelId))
             {
-                if (item.AppUserModelId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                    File.Exists(Environment.ExpandEnvironmentVariables(item.AppUserModelId)))
+                if (item.AppUserModelId.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
                 {
-                    Process.Start(new ProcessStartInfo
+                    string expanded = Environment.ExpandEnvironmentVariables(item.AppUserModelId);
+                    // 2. 若目标进程已在运行，直接激活现有窗口，不重新 Process.Start（避免微信多开登录窗）
+                    if (TryActivateRunningExeProcess(expanded))
+                        return;
+
+                    if (File.Exists(expanded))
                     {
-                        FileName = Environment.ExpandEnvironmentVariables(item.AppUserModelId),
-                        UseShellExecute = true
-                    });
-                    return;
+                        Process.Start(new ProcessStartInfo
+                        {
+                            FileName = expanded,
+                            UseShellExecute = true
+                        });
+                        return;
+                    }
                 }
 
                 Process.Start(new ProcessStartInfo

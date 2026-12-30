@@ -21,7 +21,10 @@ public sealed record IslandThemePalette(
 
 public static class ThemeHelper
 {
+    private const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
+    private const int DWMWA_BORDER_COLOR = 34;
+    private const int DWMWA_CAPTION_COLOR = 35;
     private const int DWMWCP_ROUND = 2;
 
     [DllImport("dwmapi.dll", PreserveSig = true)]
@@ -47,6 +50,24 @@ public static class ThemeHelper
         {
             int pref = DWMWCP_ROUND;
             DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, ref pref, sizeof(int));
+        }
+        catch { }
+    }
+
+    /// <summary>同步 Win11 原生标题栏暗/亮模式、标题栏底色与低对比度外边框色，消除暗色下的发白标题栏与白边。</summary>
+    public static void ApplyWindowTheme(IntPtr hwnd, IslandThemePalette palette, WpfColor captionColor, WpfColor borderColor)
+    {
+        if (hwnd == IntPtr.Zero) return;
+        try
+        {
+            int dark = palette.IsLight ? 0 : 1;
+            DwmSetWindowAttribute(hwnd, DWMWA_USE_IMMERSIVE_DARK_MODE, ref dark, sizeof(int));
+
+            int capRef = captionColor.R | (captionColor.G << 8) | (captionColor.B << 16);
+            DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, ref capRef, sizeof(int));
+
+            int borderRef = borderColor.R | (borderColor.G << 8) | (borderColor.B << 16);
+            DwmSetWindowAttribute(hwnd, DWMWA_BORDER_COLOR, ref borderRef, sizeof(int));
         }
         catch { }
     }
@@ -126,31 +147,50 @@ public static class ThemeHelper
 
 public sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
 {
-    private bool _isLight;
+    private Color _bgColor = Color.FromArgb(0x1C, 0x1E, 0x26);
+    private Color _hoverColor = Color.FromArgb(0x2A, 0x2E, 0x3A);
+    private Color _borderColor = Color.FromArgb(0x2B, 0x2E, 0x38);
+    private Color _separatorColor = Color.FromArgb(0x2A, 0x2D, 0x36);
+    private Color _textColor = Color.FromArgb(0xF2, 0xF3, 0xF5);
+    private Color _checkColor = Color.FromArgb(0x1D, 0xB9, 0x54);
 
     public ModernTrayMenuRenderer()
     {
         RoundedEdges = false;
-        RefreshSystemTheme();
+        ApplyPalette(ThemeHelper.ResolveIslandTheme("System"));
     }
 
-    public void RefreshSystemTheme()
+    public void ApplyPalette(IslandThemePalette palette)
     {
-        _isLight = ThemeHelper.IsSystemLightTheme();
+        if (palette.IsLight)
+        {
+            _bgColor = Color.FromArgb(0xFA, 0xFB, 0xFD);
+            _hoverColor = Color.FromArgb(0xEB, 0xEE, 0xF5);
+            _borderColor = Color.FromArgb(0xDC, 0xE0, 0xE8);
+            _separatorColor = Color.FromArgb(0xE6, 0xE9, 0xF0);
+            _textColor = Color.FromArgb(0x18, 0x1A, 0x20);
+            _checkColor = Color.FromArgb(palette.AccentColor.R, palette.AccentColor.G, palette.AccentColor.B);
+        }
+        else
+        {
+            // 基于当前暗色主题底色微调出柔和表面与极低对比度边框（无发白描边）
+            int r = Math.Min(255, palette.BackgroundRgb.R + 16);
+            int g = Math.Min(255, palette.BackgroundRgb.G + 17);
+            int b = Math.Min(255, palette.BackgroundRgb.B + 20);
+            _bgColor = Color.FromArgb(r, g, b);
+            _hoverColor = Color.FromArgb(Math.Min(255, r + 16), Math.Min(255, g + 18), Math.Min(255, b + 22));
+            _borderColor = Color.FromArgb(Math.Min(255, r + 18), Math.Min(255, g + 20), Math.Min(255, b + 25));
+            _separatorColor = Color.FromArgb(Math.Min(255, r + 14), Math.Min(255, g + 16), Math.Min(255, b + 20));
+            _textColor = Color.FromArgb(palette.PrimaryText.R, palette.PrimaryText.G, palette.PrimaryText.B);
+            _checkColor = Color.FromArgb(palette.AccentColor.R, palette.AccentColor.G, palette.AccentColor.B);
+        }
     }
 
-    private Color BgColor => _isLight ? Color.FromArgb(0xF9, 0xF9, 0xFB) : Color.FromArgb(0x24, 0x24, 0x26);
-    private Color HoverColor => _isLight ? Color.FromArgb(0xE8, 0xE8, 0xEE) : Color.FromArgb(0x35, 0x35, 0x39);
-    private Color BorderColor => _isLight ? Color.FromArgb(0xD8, 0xD8, 0xDF) : Color.FromArgb(0x3B, 0x3B, 0x40);
-    private Color SeparatorColor => _isLight ? Color.FromArgb(0xE2, 0xE2, 0xE8) : Color.FromArgb(0x36, 0x36, 0x3B);
-    private Color TextColor => _isLight ? Color.FromArgb(0x18, 0x18, 0x1C) : Color.FromArgb(0xF2, 0xF2, 0xF4);
-    private Color CheckColor => _isLight ? Color.FromArgb(0x18, 0x18, 0x1C) : Color.FromArgb(0xEA, 0xEA, 0xEE);
-
-    public void ApplyToMenu(ContextMenuStrip menu)
+    public void ApplyToMenu(ContextMenuStrip menu, IslandThemePalette? palette = null)
     {
-        RefreshSystemTheme();
-        menu.BackColor = BgColor;
-        menu.ForeColor = TextColor;
+        ApplyPalette(palette ?? ThemeHelper.ResolveIslandTheme("System"));
+        menu.BackColor = _bgColor;
+        menu.ForeColor = _textColor;
         menu.Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
         menu.ShowImageMargin = true;
         menu.ShowCheckMargin = false;
@@ -158,7 +198,7 @@ public sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
 
         foreach (ToolStripItem item in menu.Items)
         {
-            item.ForeColor = TextColor;
+            item.ForeColor = _textColor;
             if (item is ToolStripMenuItem mi)
             {
                 mi.Padding = new Padding(2, 5, 14, 5);
@@ -168,21 +208,20 @@ public sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
 
     protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)
     {
-        using var brush = new SolidBrush(BgColor);
+        using var brush = new SolidBrush(_bgColor);
         e.Graphics.FillRectangle(brush, e.AffectedBounds);
     }
 
     protected override void OnRenderImageMargin(ToolStripRenderEventArgs e)
     {
-        // Keep uniform modern background with no separate left gutter strip
-        using var brush = new SolidBrush(BgColor);
+        using var brush = new SolidBrush(_bgColor);
         e.Graphics.FillRectangle(brush, e.AffectedBounds);
     }
 
     protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
     {
         var rect = new Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
-        using var pen = new Pen(BorderColor, 1f);
+        using var pen = new Pen(_borderColor, 1f);
         e.Graphics.DrawRectangle(pen, rect);
     }
 
@@ -193,14 +232,14 @@ public sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
         var rect = new Rectangle(4, 1, e.Item.Width - 8, e.Item.Height - 2);
-        using var path = CreateRoundedRectPath(rect, 5);
-        using var brush = new SolidBrush(HoverColor);
+        using var path = CreateRoundedRectPath(rect, 6);
+        using var brush = new SolidBrush(_hoverColor);
         g.FillPath(brush, path);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = e.Item.Enabled ? TextColor : Color.Gray;
+        e.TextColor = e.Item.Enabled ? _textColor : Color.Gray;
         base.OnRenderItemText(e);
     }
 
@@ -209,10 +248,9 @@ public sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
 
-        // Clean thin Win11-style checkmark without any box
         int cx = e.ImageRectangle.Left + e.ImageRectangle.Width / 2 - 1;
         int cy = e.ImageRectangle.Top + e.ImageRectangle.Height / 2;
-        using var pen = new Pen(CheckColor, 1.6f)
+        using var pen = new Pen(_checkColor, 1.7f)
         {
             StartCap = LineCap.Round,
             EndCap = LineCap.Round,
@@ -229,8 +267,8 @@ public sealed class ModernTrayMenuRenderer : ToolStripProfessionalRenderer
     protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
     {
         int y = e.Item.Height / 2;
-        using var pen = new Pen(SeparatorColor, 1f);
-        e.Graphics.DrawLine(pen, 8, y, e.Item.Width - 8, y);
+        using var pen = new Pen(_separatorColor, 1f);
+        e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
     }
 
     private static GraphicsPath CreateRoundedRectPath(Rectangle bounds, int radius)
