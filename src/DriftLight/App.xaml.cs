@@ -216,7 +216,7 @@ public partial class App : System.Windows.Application
         };
 
         _menuIsland = new ToolStripMenuItem("显示灵动岛", null, (_, _) => ToggleIsland()) { Checked = _settings.ShowDynamicIsland };
-        _menuFullscreen = new ToolStripMenuItem("全屏歌词", null, (_, _) => ToggleFullscreen()) { Checked = _settings.ShowFullscreenLyrics };
+        _menuFullscreen = new ToolStripMenuItem("打开歌词", null, (_, _) => ToggleFullscreen()) { Checked = _settings.ShowFullscreenLyrics };
 
         _menuNotifications = new ToolStripMenuItem("全局通知", null, (_, _) => ToggleNotifications()) { Checked = _settings.EnableNotifications };
         _menuLyrics = new ToolStripMenuItem("音乐歌词", null, (_, _) => ToggleLyrics()) { Checked = _settings.EnableLyrics };

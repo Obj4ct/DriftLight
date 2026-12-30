@@ -282,7 +282,7 @@
                         <RadioButton x:Name="NavNotifications" Content="🔔  通知灵动岛" Style="{StaticResource NavTabStyle}" IsChecked="True" Checked="NavTab_Checked"/>
                         <RadioButton x:Name="NavAppearance" Content="✨  外观与主题" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
                         <RadioButton x:Name="NavLyrics" Content="🎵  音乐与歌词" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
-                        <RadioButton x:Name="NavFullscreen" Content="🖥  全屏歌词" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
+                        <RadioButton x:Name="NavFullscreen" Content="🖥  歌词窗口" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
                         <RadioButton x:Name="NavGeneral" Content="⚙  常规与系统" Style="{StaticResource NavTabStyle}" Checked="NavTab_Checked"/>
                     </StackPanel>
                 </DockPanel>
@@ -620,10 +620,10 @@
                         </Border>
                     </StackPanel>
 
-                    <!-- Page 4: Fullscreen Lyrics -->
+                    <!-- Page 4: Lyrics Window -->
                     <StackPanel x:Name="PageFullscreen" Visibility="Collapsed">
-                        <TextBlock Text="全屏歌词" Style="{StaticResource PageTitle}"/>
-                        <TextBlock Text="沉浸式封面氛围背景与滚动逐字歌词" Style="{StaticResource PageSubtitle}"/>
+                        <TextBlock Text="歌词窗口" Style="{StaticResource PageTitle}"/>
+                        <TextBlock Text="支持自由缩放、最小化与最大化全屏的沉浸式氛围歌词窗口" Style="{StaticResource PageSubtitle}"/>
 
                         <TextBlock Text="画面与排版" Style="{StaticResource SectionTitle}" Margin="4,0,0,6"/>
                         <Border Style="{StaticResource CardBorder}">
@@ -696,7 +696,7 @@
             <Grid>
                 <TextBlock Text="所有调整实时生效 · 关闭窗口自动释放内存" FontSize="12" Foreground="#7AFFFFFF" VerticalAlignment="Center"/>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                    <Button Content="打开全屏歌词" Style="{StaticResource FlatBtn}" Margin="0,0,10,0" Click="OpenFullscreen_Click"/>
+                    <Button Content="打开歌词" Style="{StaticResource FlatBtn}" Margin="0,0,10,0" Click="OpenFullscreen_Click"/>
                     <Button Content="完成" Style="{StaticResource FlatBtn}" Background="#1DB954" Foreground="#FF0A0B0E" FontWeight="SemiBold" Width="76" Click="Close_Click"/>
                 </StackPanel>
             </Grid>

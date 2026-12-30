@@ -57,6 +57,7 @@ public partial class DynamicIslandWindow : Window
         public required System.Windows.Controls.ContentControl ContentHost { get; init; }
         public required DispatcherTimer DismissTimer { get; init; }
         public DispatcherTimer? PeekTimer { get; set; }
+        public DispatcherTimer? LeaveGraceTimer { get; set; }
         public bool IsClosing { get; set; }
         public bool DrainQueueOnClose { get; set; }
         public bool IsAnimatingMitosis { get; set; }
@@ -108,6 +109,7 @@ public partial class DynamicIslandWindow : Window
             {
                 slot.DismissTimer.Stop();
                 slot.PeekTimer?.Stop();
+                slot.LeaveGraceTimer?.Stop();
             }
             _albumSpinStoryboard.Stop(this);
         };
@@ -287,6 +289,12 @@ public partial class DynamicIslandWindow : Window
             Capsule.CornerRadius = isCenterCardNotif ? new CornerRadius(24) : new CornerRadius(20);
             Capsule.Padding = isCenterCardNotif ? new Thickness(14, 12, 16, 12) : new Thickness(12, 6, 12, 6);
         }
+
+        // Pin lyrics capsule in place: cap LeftSplitHost / RightSplitHost to available screen space on each side
+        var (spaceLeft, spaceRight) = GetAvailableSideSpace();
+        double scale = double.IsFinite(CapsuleScale.ScaleX) && CapsuleScale.ScaleX > 0 ? CapsuleScale.ScaleX : 1.0;
+        LeftSplitHost.MaxWidth = Math.Max(0, spaceLeft / scale);
+        RightSplitHost.MaxWidth = Math.Max(0, spaceRight / scale);
 
         // Only unlocked mode shows green border; Ctrl-hold does NOT highlight border
         if (!_settings.IslandLocked)
@@ -531,8 +539,25 @@ public partial class DynamicIslandWindow : Window
             RemoveSplitSlot(slot, drainQueue: true);
         };
 
-        outer.MouseEnter += (_, _) => OnSplitSlotHoverChanged(slot, hovered: true);
-        outer.MouseLeave += (_, _) => OnSplitSlotHoverChanged(slot, hovered: false);
+        outer.MouseEnter += (_, _) =>
+        {
+            slot.LeaveGraceTimer?.Stop();
+            OnSplitSlotHoverChanged(slot, hovered: true);
+        };
+        outer.MouseLeave += (_, _) =>
+        {
+            slot.LeaveGraceTimer?.Stop();
+            slot.LeaveGraceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            slot.LeaveGraceTimer.Tick += (_, _) =>
+            {
+                if (Win32Helper.IsCursorOverElement(outer, marginDip: 12.0))
+                    return; // Still inside the card's screen area (immune to jelly scale/layout shift)
+
+                slot.LeaveGraceTimer?.Stop();
+                OnSplitSlotHoverChanged(slot, hovered: false);
+            };
+            slot.LeaveGraceTimer.Start();
+        };
         outer.PreviewMouseWheel += (_, e) =>
         {
             if (slot.Items.Count <= 1) return;
@@ -564,13 +589,26 @@ public partial class DynamicIslandWindow : Window
 
         _splitSlots.Add(slot);
         if (onLeft)
+        {
+            // Pre-shift Left before WPF renders the widened LeftSplitHost so MainIslandGroup never jumps 1 frame
+            double estSlotDip = (_settings.IslandTopDropMode ? 60.0 : 46.0) * Math.Max(0.7, CapsuleScale.ScaleX);
+            Left = Math.Max(0, Left - estSlotDip);
             LeftSplitHost.Children.Insert(0, outer);
+        }
         else
+        {
             RightSplitHost.Children.Add(outer);
+        }
 
         if (slot.IsPeeking)
             StartSlotPeekTimer(slot);
 
+        // Re-render all slots so in Card mode only the newest/hovered slot stays expanded
+        foreach (var s in _splitSlots)
+        {
+            if (!ReferenceEquals(s, slot) && !s.IsClosing)
+                RenderSplitSlot(s);
+        }
         RenderSplitSlot(slot);
         ApplyCapsuleChrome();
         RestartSlotDismissTimer(slot);
@@ -582,16 +620,43 @@ public partial class DynamicIslandWindow : Window
 
     private void ScheduleReposition()
     {
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, RepositionCentered);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RepositionCentered());
+    }
+
+    private (double SpaceLeft, double SpaceRight) GetAvailableSideSpace()
+    {
+        double screenWidth = SystemParameters.PrimaryScreenWidth;
+        double scale = double.IsFinite(CapsuleScale.ScaleX) && CapsuleScale.ScaleX > 0 ? CapsuleScale.ScaleX : 1.0;
+        double mainW = (double.IsFinite(MainIslandGroup.ActualWidth) && MainIslandGroup.ActualWidth > 0
+            ? MainIslandGroup.ActualWidth
+            : 200.0) * scale;
+        double mainLeft = Math.Clamp((screenWidth - mainW) / 2.0 + _settings.IslandHorizontalOffset, 0, Math.Max(0, screenWidth - mainW));
+        double spaceLeft = mainLeft;
+        double spaceRight = Math.Max(0, screenWidth - (mainLeft + mainW));
+        return (spaceLeft, spaceRight);
     }
 
     private bool ResolveNewSplitSide()
     {
+        var (spaceLeft, spaceRight) = GetAvailableSideSpace();
+        double scale = double.IsFinite(CapsuleScale.ScaleX) && CapsuleScale.ScaleX > 0 ? CapsuleScale.ScaleX : 1.0;
+        double minComfortableSpace = 220.0 * scale;
+
+        bool preferLeft;
         if (string.Equals(_settings.NotificationSide, "Left", StringComparison.OrdinalIgnoreCase))
+            preferLeft = true;
+        else if (string.Equals(_settings.NotificationSide, "Both", StringComparison.OrdinalIgnoreCase))
+            preferLeft = RightSplitHost.Children.Count > LeftSplitHost.Children.Count;
+        else
+            preferLeft = false;
+
+        // Auto-flip to the opposite side if the preferred side doesn't have enough room on screen
+        if (preferLeft && spaceLeft < minComfortableSpace && spaceRight > spaceLeft)
+            return false;
+        if (!preferLeft && spaceRight < minComfortableSpace && spaceLeft > spaceRight)
             return true;
-        if (string.Equals(_settings.NotificationSide, "Both", StringComparison.OrdinalIgnoreCase))
-            return RightSplitHost.Children.Count > LeftSplitHost.Children.Count;
-        return false;
+
+        return preferLeft;
     }
 
     private void StartSlotPeekTimer(SplitNotificationSlot slot)
@@ -639,6 +704,11 @@ public partial class DynamicIslandWindow : Window
                 RestartSlotDismissTimer(slot);
             }
 
+            foreach (var other in _splitSlots)
+            {
+                if (!ReferenceEquals(other, slot) && !other.IsClosing)
+                    RenderSplitSlot(other);
+            }
             RenderSplitSlot(slot);
             ScheduleReposition();
             slot.IsAnimatingMitosis = false;
@@ -799,10 +869,18 @@ public partial class DynamicIslandWindow : Window
     {
         slot.DismissTimer.Stop();
         slot.PeekTimer?.Stop();
+        slot.LeaveGraceTimer?.Stop();
         slot.IsAnimatingMitosis = false;
+        double removedLeftW = slot.IsLeftSide
+            ? (double.IsFinite(slot.OuterContainer.ActualWidth) ? slot.OuterContainer.ActualWidth : 0) * Math.Max(0.7, CapsuleScale.ScaleX)
+            : 0;
         _splitSlots.Remove(slot);
         LeftSplitHost.Children.Remove(slot.OuterContainer);
         RightSplitHost.Children.Remove(slot.OuterContainer);
+        if (removedLeftW > 0)
+        {
+            Left = Math.Min(Math.Max(0, SystemParameters.PrimaryScreenWidth - ActualWidth), Left + removedLeftW);
+        }
 
         if (drainQueue && _notifQueue.Count > 0)
         {
@@ -1056,6 +1134,9 @@ public partial class DynamicIslandWindow : Window
 
         string side = _settings.NotificationSide ?? "Right";
         bool isPeekMode = string.Equals(_settings.NotificationSplitStyle, "PeekThenBubble", StringComparison.OrdinalIgnoreCase);
+        var (spaceLeft, spaceRight) = GetAvailableSideSpace();
+        double scale = double.IsFinite(CapsuleScale.ScaleX) && CapsuleScale.ScaleX > 0 ? CapsuleScale.ScaleX : 1.0;
+        double minComfortableSpace = 220.0 * scale;
 
         LeftSplitHost.Children.Clear();
         RightSplitHost.Children.Clear();
@@ -1063,9 +1144,16 @@ public partial class DynamicIslandWindow : Window
         for (int i = 0; i < _splitSlots.Count; i++)
         {
             var slot = _splitSlots[i];
-            bool onLeft = side.Equals("Left", StringComparison.OrdinalIgnoreCase)
+            bool preferLeft = side.Equals("Left", StringComparison.OrdinalIgnoreCase)
                 ? true
                 : (side.Equals("Both", StringComparison.OrdinalIgnoreCase) ? (i % 2 == 1) : false);
+
+            bool onLeft = preferLeft;
+            if (preferLeft && spaceLeft < minComfortableSpace && spaceRight > spaceLeft)
+                onLeft = false;
+            else if (!preferLeft && spaceRight < minComfortableSpace && spaceLeft > spaceRight)
+                onLeft = true;
+
             slot.IsLeftSide = onLeft;
 
             if (onLeft)
@@ -1106,15 +1194,26 @@ public partial class DynamicIslandWindow : Window
         slot.RootBorder.BorderBrush = dropMode ? System.Windows.Media.Brushes.Transparent : _currentBorderBrush;
         slot.RootBorder.BorderThickness = dropMode ? new Thickness(0) : new Thickness(1);
 
-        bool expanded = slot.IsHovered ||
-                        string.Equals(_settings.NotificationStyle, "Card", StringComparison.OrdinalIgnoreCase);
+        bool anySlotHovered = _splitSlots.Any(s => !s.IsClosing && s.IsHovered);
+        var newestSlot = _splitSlots.LastOrDefault(s => !s.IsClosing);
+        bool cardMode = string.Equals(_settings.NotificationStyle, "Card", StringComparison.OrdinalIgnoreCase);
+        // Never expand multiple giant cards side-by-side (would push lyrics capsule off-screen):
+        // expand only the hovered slot, or in Card mode only the newest slot when none is hovered.
+        bool expanded = slot.IsHovered || (cardMode && !anySlotHovered && ReferenceEquals(slot, newestSlot));
         if (expanded)
         {
-            // Expanded interactive card in-place
+            // Clamp expanded card width so it always fits inside its side without shifting the lyrics capsule
+            var (spaceLeft, spaceRight) = GetAvailableSideSpace();
+            double scale = double.IsFinite(CapsuleScale.ScaleX) && CapsuleScale.ScaleX > 0 ? CapsuleScale.ScaleX : 1.0;
+            double sideAvail = (slot.IsLeftSide ? spaceLeft : spaceRight) / scale;
+            int siblingCount = Math.Max(0, _splitSlots.Count(s => !s.IsClosing && s.IsLeftSide == slot.IsLeftSide) - 1);
+            double reservedForSiblings = siblingCount * 48.0;
+            double maxCardW = Math.Clamp(sideAvail - reservedForSiblings - 16.0, 210.0, 360.0);
+
             slot.RootBorder.Width = double.NaN;
             slot.RootBorder.Height = double.NaN;
-            slot.RootBorder.MinWidth = 270;
-            slot.RootBorder.MaxWidth = 360;
+            slot.RootBorder.MinWidth = Math.Min(260, maxCardW);
+            slot.RootBorder.MaxWidth = maxCardW;
             slot.RootBorder.CornerRadius = dropMode ? new CornerRadius(0, 0, 22, 22) : new CornerRadius(20);
             slot.RootBorder.Padding = dropMode ? new Thickness(14, 8, 14, 12) : new Thickness(14, 12, 14, 12);
             slot.ContentHost.Content = BuildSplitExpandedCard(slot, item, icon);
@@ -1761,6 +1860,11 @@ public partial class DynamicIslandWindow : Window
             else
             {
                 _settings.IslandTopOffset = Math.Max(0, Top);
+            }
+            if (_splitSlots.Count > 0)
+            {
+                RefreshAllSplitSlots();
+                ScheduleReposition();
             }
             SettingsChanged?.Invoke();
         }

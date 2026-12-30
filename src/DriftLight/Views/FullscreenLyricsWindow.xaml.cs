@@ -19,6 +19,9 @@ public partial class FullscreenLyricsWindow : Window
     private int _activeIndex = -1;
     private List<System.Windows.Documents.Run>? _activeWordRuns;
     private TimeSpan _duration = TimeSpan.Zero;
+    private bool _isTrueFullscreen;
+    private Rect _savedNormalBounds;
+    private WindowState _savedWindowState = WindowState.Normal;
 
     public event Action? PlayPauseRequested;
     public event Action? NextRequested;
@@ -31,28 +34,57 @@ public partial class FullscreenLyricsWindow : Window
     {
         _settings = settings;
         InitializeComponent();
+        SourceInitialized += (_, _) =>
+        {
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            ThemeHelper.ApplyWin11RoundedCorners(hwnd);
+        };
+        SizeChanged += (_, _) => UpdateResponsiveLayout();
+        StateChanged += (_, _) => UpdateWindowStateUi();
         ApplySettings();
+    }
+
+    private void UpdateWindowStateUi()
+    {
+        bool maximized = WindowState == WindowState.Maximized;
+        MaxRestoreBtn.Content = maximized ? "❐" : "☐";
+        TrueFullscreenBtn.Foreground = _isTrueFullscreen
+            ? new SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1D, 0xB9, 0x54))
+            : new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xCC, 0xFF, 0xFF, 0xFF));
+        TrueFullscreenBtn.ToolTip = _isTrueFullscreen ? "退出全屏 (F11 / Esc)" : "真正全屏（覆盖任务栏 · F11）";
+        MainContentGrid.Margin = (maximized || _isTrueFullscreen)
+            ? new Thickness(72, 58, 72, 48)
+            : (ActualWidth < 720 ? new Thickness(24, 52, 24, 24) : new Thickness(48, 54, 48, 36));
+    }
+
+    private void UpdateResponsiveLayout()
+    {
+        bool showAlbum = _settings.FullscreenShowAlbumPanel && ActualWidth >= 700;
+        if (showAlbum)
+        {
+            LeftColumn.Width = new GridLength(42, GridUnitType.Star);
+            AlbumPanel.Visibility = Visibility.Visible;
+            double artSize = Math.Clamp(Math.Min(ActualWidth * 0.28, ActualHeight * 0.44), 180, 330);
+            AlbumArtBorder.Width = artSize;
+            AlbumArtBorder.Height = artSize;
+            LyricsScroll.Margin = new Thickness(ActualWidth < 920 ? 24 : 48, 0, 12, 0);
+        }
+        else
+        {
+            LeftColumn.Width = new GridLength(0);
+            AlbumPanel.Visibility = Visibility.Collapsed;
+            double sidePad = ActualWidth >= 960 ? 120 : (ActualWidth >= 700 ? 48 : 16);
+            LyricsScroll.Margin = new Thickness(sidePad, 0, sidePad, 0);
+        }
+        UpdateWindowStateUi();
+        ApplyLyricTextSizes();
     }
 
     public void ApplySettings()
     {
         BgImage.Opacity = Math.Clamp(_settings.FullscreenBgOpacity, 0.1, 0.9);
         BgBlurEffect.Radius = Math.Clamp(_settings.FullscreenBgBlur, 10, 150);
-
-        if (_settings.FullscreenShowAlbumPanel)
-        {
-            LeftColumn.Width = new GridLength(42, GridUnitType.Star);
-            AlbumPanel.Visibility = Visibility.Visible;
-            LyricsScroll.Margin = new Thickness(48, 0, 12, 0);
-        }
-        else
-        {
-            LeftColumn.Width = new GridLength(0);
-            AlbumPanel.Visibility = Visibility.Collapsed;
-            LyricsScroll.Margin = new Thickness(120, 0, 120, 0);
-        }
-
-        ApplyLyricTextSizes();
+        UpdateResponsiveLayout();
     }
 
     private void ApplyLyricTextSizes()
@@ -61,7 +93,7 @@ public partial class FullscreenLyricsWindow : Window
         double activeSize = Math.Round(baseSize * 1.28, 1);
         double transSize = Math.Max(12, Math.Round(baseSize * 0.68, 1));
         double activeTransSize = Math.Max(14, Math.Round(baseSize * 0.78, 1));
-        var textAlign = _settings.FullscreenShowAlbumPanel ? TextAlignment.Left : TextAlignment.Center;
+        var textAlign = (AlbumPanel.Visibility == Visibility.Visible) ? TextAlignment.Left : TextAlignment.Center;
 
         for (int i = 0; i < _primaryTexts.Count; i++)
         {
@@ -349,9 +381,19 @@ public partial class FullscreenLyricsWindow : Window
 
     private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (e.Key == Key.Escape)
+        if (e.Key == Key.F11)
         {
-            Close();
+            ToggleTrueFullscreen();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
+        {
+            if (_isTrueFullscreen)
+                SetTrueFullscreen(false);
+            else if (WindowState == WindowState.Maximized)
+                WindowState = WindowState.Normal;
+            else
+                Close();
         }
         else if (e.Key == Key.Space)
         {
@@ -359,6 +401,79 @@ public partial class FullscreenLyricsWindow : Window
             e.Handled = true;
         }
     }
+
+    private void TitleBar_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 2)
+        {
+            if (_isTrueFullscreen) SetTrueFullscreen(false);
+            else ToggleMaximize();
+            return;
+        }
+        if (_isTrueFullscreen) return;
+        try { DragMove(); } catch { }
+    }
+
+    private void ToggleMaximize()
+    {
+        if (_isTrueFullscreen) SetTrueFullscreen(false);
+        WindowState = WindowState == WindowState.Maximized
+            ? WindowState.Normal
+            : WindowState.Maximized;
+    }
+
+    private void ToggleTrueFullscreen() => SetTrueFullscreen(!_isTrueFullscreen);
+
+    private void SetTrueFullscreen(bool enable)
+    {
+        if (_isTrueFullscreen == enable) return;
+        _isTrueFullscreen = enable;
+
+        if (enable)
+        {
+            _savedWindowState = WindowState;
+            _savedNormalBounds = WindowState == WindowState.Normal
+                ? new Rect(Left, Top, Width, Height)
+                : RestoreBounds;
+
+            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
+            var screen = System.Windows.Forms.Screen.FromHandle(hwnd);
+            var source = PresentationSource.FromVisual(this);
+            double scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+
+            WindowState = WindowState.Normal;
+            ResizeMode = ResizeMode.NoResize;
+            Topmost = true;
+            Left = screen.Bounds.Left / scaleX;
+            Top = screen.Bounds.Top / scaleY;
+            Width = screen.Bounds.Width / scaleX;
+            Height = screen.Bounds.Height / scaleY;
+        }
+        else
+        {
+            Topmost = false;
+            ResizeMode = ResizeMode.CanResize;
+            if (_savedNormalBounds.Width > 100 && _savedNormalBounds.Height > 100)
+            {
+                Left = _savedNormalBounds.Left;
+                Top = _savedNormalBounds.Top;
+                Width = _savedNormalBounds.Width;
+                Height = _savedNormalBounds.Height;
+            }
+            WindowState = _savedWindowState == WindowState.Maximized ? WindowState.Maximized : WindowState.Normal;
+        }
+
+        UpdateWindowStateUi();
+    }
+
+    private void Minimize_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isTrueFullscreen) SetTrueFullscreen(false);
+        WindowState = WindowState.Minimized;
+    }
+    private void MaxRestore_Click(object sender, RoutedEventArgs e) => ToggleMaximize();
+    private void TrueFullscreen_Click(object sender, RoutedEventArgs e) => ToggleTrueFullscreen();
 
     public void UpdateOffsetDisplay(int offsetMs)
     {

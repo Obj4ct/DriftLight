@@ -123,6 +123,33 @@ public static class Win32Helper
                pt.Y <= rect.Bottom + marginPx;
     }
 
+    public static bool IsCursorOverElement(FrameworkElement element, double marginDip = 8.0)
+    {
+        if (!element.IsVisible || element.ActualWidth <= 0 || element.ActualHeight <= 0) return false;
+        if (!GetCursorPos(out var pt)) return false;
+        try
+        {
+            var topLeft = element.PointToScreen(new System.Windows.Point(0, 0));
+            var bottomRight = element.PointToScreen(new System.Windows.Point(element.ActualWidth, element.ActualHeight));
+            var source = PresentationSource.FromVisual(element);
+            double scaleX = source?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
+            double scaleY = source?.CompositionTarget?.TransformToDevice.M22 ?? 1.0;
+            double mx = marginDip * scaleX;
+            double my = marginDip * scaleY;
+
+            double minX = Math.Min(topLeft.X, bottomRight.X) - mx;
+            double maxX = Math.Max(topLeft.X, bottomRight.X) + mx;
+            double minY = Math.Min(topLeft.Y, bottomRight.Y) - my;
+            double maxY = Math.Max(topLeft.Y, bottomRight.Y) + my;
+
+            return pt.X >= minX && pt.X <= maxX && pt.Y >= minY && pt.Y <= maxY;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     public static bool IsCtrlKeyDown() => (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
 
     public static void TrimMemory()
