@@ -14,6 +14,7 @@ namespace {
 
 constexpr wchar_t kDaemonMutexName[]   = L"Local\\DriftLight_Daemon_Mutex";
 constexpr wchar_t kShutdownEventName[] = L"Local\\DriftLight_Shutdown_Event";
+constexpr wchar_t kDaemonExitEvent[]   = L"Local\\DriftLight_DaemonExit_Event";
 constexpr wchar_t kRunKeyPath[]        = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kAutoStartValue[]    = L"DriftLightDaemon";
 constexpr wchar_t kWindowClass[]       = L"DriftLightDaemonHiddenWnd";
@@ -28,6 +29,8 @@ NOTIFYICONDATAW g_nid{};
 bool g_trayVisible = false;
 int g_spotifyMissingTicks = 0;
 HICON g_standbyIcon = nullptr;
+HANDLE g_daemonExitEvent = nullptr;
+HWND g_mainHwnd = nullptr;
 
 void TrimMemory() {
     SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1), static_cast<SIZE_T>(-1));
@@ -205,6 +208,11 @@ bool IsSupportedPlayerRunning() {
 }
 
 void CheckSpotifyState() {
+    if (g_daemonExitEvent && WaitForSingleObject(g_daemonExitEvent, 0) == WAIT_OBJECT_0) {
+        if (g_mainHwnd) DestroyWindow(g_mainHwnd);
+        return;
+    }
+
     bool keepAlwaysRunning = ShouldKeepMainAppAlwaysRunning();
     bool playerRunning = IsSupportedPlayerRunning();
     bool lyricsRunning = IsProcessRunning(L"DriftLight.exe");
@@ -307,6 +315,8 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         CloseHandle(mutex);
         return 1;
     }
+    g_mainHwnd = hwnd;
+    g_daemonExitEvent = CreateEventW(nullptr, FALSE, FALSE, kDaemonExitEvent);
 
     g_standbyIcon = LoadProjectIcon(hInst);
 
@@ -329,6 +339,7 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR, int) {
         DispatchMessageW(&msg);
     }
 
+    if (g_daemonExitEvent) CloseHandle(g_daemonExitEvent);
     if (g_standbyIcon) DestroyIcon(g_standbyIcon);
     ReleaseMutex(mutex);
     CloseHandle(mutex);

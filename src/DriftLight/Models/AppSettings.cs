@@ -19,6 +19,8 @@ public sealed class AppSettings
     // Notifications (Dynamic Island)
     public string NotificationStyle { get; set; } = "HoverExpand"; // HoverExpand, Card, Compact
     public string NotificationSplitStyle { get; set; } = "Bubble"; // Bubble, PeekThenBubble, Pill
+    public bool EnableLiquidSplitAnimation { get; set; } = true;
+    public string LiquidSplitSpeed { get; set; } = "Smooth"; // Fast, Smooth, Slow
     public string NotificationSide { get; set; } = "Right"; // Right, Left, Both
     public int MaxSplitNotifications { get; set; } = 3;
     public bool GroupNotificationsByApp { get; set; } = true;

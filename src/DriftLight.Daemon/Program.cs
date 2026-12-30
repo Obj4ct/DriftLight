@@ -12,6 +12,7 @@ internal static class Program
 {
     private const string DaemonMutexName = "Local\\DriftLight_Daemon_Mutex";
     private const string ShutdownEventName = "Local\\DriftLight_Shutdown_Event";
+    private const string DaemonExitEventName = "Local\\DriftLight_DaemonExit_Event";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string AutoStartValueName = "DriftLightDaemon";
 
@@ -35,6 +36,7 @@ internal static class Program
         private readonly NotifyIcon _trayIcon;
         private readonly ToolStripMenuItem _autoStartItem;
         private readonly System.Windows.Forms.Timer _pollTimer;
+        private readonly EventWaitHandle _daemonExitEvent;
         private Process? _lyricsProcess;
         private int _spotifyMissingTicks;
 
@@ -59,6 +61,8 @@ internal static class Program
                 Visible = true
             };
 
+            _daemonExitEvent = new EventWaitHandle(false, EventResetMode.AutoReset, DaemonExitEventName);
+
             _pollTimer = new System.Windows.Forms.Timer
             {
                 Interval = 2000
@@ -78,6 +82,12 @@ internal static class Program
 
         private void CheckSpotifyState()
         {
+            if (_daemonExitEvent.WaitOne(0))
+            {
+                ExitDaemon();
+                return;
+            }
+
             bool keepAlwaysRunning = ShouldKeepMainAppAlwaysRunning();
             bool playerRunning = IsProcessRunning("Spotify") || IsProcessRunning("QQMusic") || IsProcessRunning("cloudmusic");
             bool lyricsRunning = IsLyricsRunning();
@@ -274,6 +284,7 @@ internal static class Program
         {
             _pollTimer.Stop();
             _pollTimer.Dispose();
+            _daemonExitEvent.Dispose();
             _trayIcon.Visible = false;
             _trayIcon.Dispose();
             ExitThread();

@@ -12,6 +12,7 @@ public partial class App : System.Windows.Application
 {
     private const string MainMutexName = "Local\\DriftLight_MainApp_Mutex";
     private const string ShutdownEventName = "Local\\DriftLight_Shutdown_Event";
+    private const string DaemonExitEventName = "Local\\DriftLight_DaemonExit_Event";
 
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _shutdownEvent;
@@ -141,6 +142,23 @@ public partial class App : System.Windows.Application
         }, ct);
     }
 
+    private void ExitAppAndDaemon()
+    {
+        try
+        {
+            if (EventWaitHandle.TryOpenExisting(DaemonExitEventName, out var evt))
+            {
+                using (evt)
+                {
+                    evt.Set();
+                }
+            }
+        }
+        catch { }
+
+        Shutdown();
+    }
+
     private static void LogAppCrash(string source, Exception? ex)
     {
         try
@@ -211,7 +229,7 @@ public partial class App : System.Windows.Application
         menu.Items.Add("预览通知", null, (_, _) => Dispatcher.BeginInvoke(TriggerPreviewNotification));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("设置", null, (_, _) => Dispatcher.BeginInvoke(OpenSettingsWindow));
-        menu.Items.Add("退出", null, (_, _) => Shutdown());
+        menu.Items.Add("退出", null, (_, _) => ExitAppAndDaemon());
 
         _trayMenuRenderer.ApplyToMenu(menu);
         menu.Opening += (_, _) =>
@@ -299,12 +317,18 @@ public partial class App : System.Windows.Application
         if (_settingsWindow is null) return;
         if (!_settings.EnableNotifications)
         {
-            _settingsWindow.UpdateNotificationStatus("已关闭通知监听", isListening: false);
+            _settingsWindow.UpdateNotificationStatus("已关闭通知监听", isListening: false, guidanceText: "当前已关闭全局系统通知，勾选上方「启用全局系统通知灵动岛」后即可接收通知。");
+            return;
+        }
+        if (!_settings.ShowDynamicIsland)
+        {
+            _settingsWindow.UpdateNotificationStatus("灵动岛窗口已关闭", isListening: false, guidanceText: "当前在「外观与主题」中关闭了「启用灵动岛窗口」，请重新勾选后再试。");
             return;
         }
         bool listening = _notificationService?.IsListening ?? false;
         string text = _notificationService?.StatusText ?? "未初始化";
-        _settingsWindow.UpdateNotificationStatus(text, listening);
+        string guidance = _notificationService?.GuidanceText ?? string.Empty;
+        _settingsWindow.UpdateNotificationStatus(text, listening, guidance);
     }
 
     private void TriggerPreviewNotification()
@@ -329,7 +353,7 @@ public partial class App : System.Windows.Application
 
     private async void HandleNotificationPermissionRequest()
     {
-        if (_notificationService is not null && !_notificationService.IsListening)
+        if (_notificationService is not null)
         {
             await _notificationService.InitializeAsync(_settings.SuppressSystemNotifBanners);
             SyncNotificationStatusToSettings();

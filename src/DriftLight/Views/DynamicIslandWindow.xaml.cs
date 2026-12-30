@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -31,6 +32,7 @@ public partial class DynamicIslandWindow : Window
     private bool _isCtrlHeld;
     private bool _isVisuallyHidden;
     private bool _isHandlingSlotHover;
+    private bool _mitosisLoopActive;
     private IslandThemePalette _theme = ThemeHelper.ResolveIslandTheme("System");
     private System.Windows.Media.Brush _currentBgBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0xEB, 0x0A, 0x0B, 0x0E));
     private System.Windows.Media.Brush _currentBorderBrush = new SolidColorBrush(System.Windows.Media.Color.FromArgb(0x2A, 0xFF, 0xFF, 0xFF));
@@ -51,9 +53,16 @@ public partial class DynamicIslandWindow : Window
         public required System.Windows.Shapes.Path RightFillet { get; init; }
         public required System.Windows.Controls.Border RootBorder { get; init; }
         public required TranslateTransform SlideTransform { get; init; }
+        public required ScaleTransform ScaleTransform { get; init; }
         public required System.Windows.Controls.ContentControl ContentHost { get; init; }
         public required DispatcherTimer DismissTimer { get; init; }
         public DispatcherTimer? PeekTimer { get; set; }
+        public bool IsClosing { get; set; }
+        public bool DrainQueueOnClose { get; set; }
+        public bool IsAnimatingMitosis { get; set; }
+        public long AnimStartTicks { get; set; }
+        public double AnimDurationMs { get; set; }
+        public double StartOffsetX { get; set; }
 
         public IslandNotificationItem CurrentItem => Items[Math.Clamp(ActiveIndex, 0, Items.Count - 1)];
     }
@@ -91,6 +100,7 @@ public partial class DynamicIslandWindow : Window
         SystemEvents.UserPreferenceChanged += OnSystemPreferenceChanged;
         Closed += (_, _) =>
         {
+            StopMitosisLoop();
             SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
             _hoverTimer.Stop();
             _notifDismissTimer.Stop();
@@ -403,7 +413,7 @@ public partial class DynamicIslandWindow : Window
 
         if (_settings.GroupNotificationsByApp)
         {
-            var existing = _splitSlots.FirstOrDefault(s => string.Equals(s.GroupKey, groupKey, StringComparison.OrdinalIgnoreCase));
+            var existing = _splitSlots.FirstOrDefault(s => !s.IsClosing && string.Equals(s.GroupKey, groupKey, StringComparison.OrdinalIgnoreCase));
             if (existing is not null)
             {
                 existing.Items.Add(item);
@@ -422,7 +432,8 @@ public partial class DynamicIslandWindow : Window
         }
 
         int maxSlots = Math.Clamp(_settings.MaxSplitNotifications, 1, 5);
-        if (_splitSlots.Count >= maxSlots)
+        int activeCount = _splitSlots.Count(s => !s.IsClosing);
+        if (activeCount >= maxSlots)
         {
             if (_settings.NotificationQueueMode)
             {
@@ -434,12 +445,17 @@ public partial class DynamicIslandWindow : Window
                 return;
             }
 
-            var victim = _splitSlots.FirstOrDefault(s => !s.IsHovered) ?? _splitSlots[0];
-            RemoveSplitSlot(victim, drainQueue: false);
+            var victim = _splitSlots.FirstOrDefault(s => !s.IsClosing && !s.IsHovered) ?? _splitSlots.FirstOrDefault(s => !s.IsClosing);
+            if (victim is not null)
+                FinalizeRemoveSplitSlot(victim, drainQueue: false);
         }
 
         bool onLeft = ResolveNewSplitSide();
         var slideTransform = new TranslateTransform();
+        var scaleTransform = new ScaleTransform(1.0, 1.0);
+        var transformGroup = new TransformGroup();
+        transformGroup.Children.Add(scaleTransform);
+        transformGroup.Children.Add(slideTransform);
         var contentHost = new System.Windows.Controls.ContentControl();
         var border = new System.Windows.Controls.Border
         {
@@ -472,7 +488,8 @@ public partial class DynamicIslandWindow : Window
         var outer = new System.Windows.Controls.Grid
         {
             VerticalAlignment = VerticalAlignment.Top,
-            RenderTransform = slideTransform
+            RenderTransformOrigin = new System.Windows.Point(0.5, 0.5),
+            RenderTransform = transformGroup
         };
         outer.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
         outer.ColumnDefinitions.Add(new System.Windows.Controls.ColumnDefinition { Width = GridLength.Auto });
@@ -495,6 +512,7 @@ public partial class DynamicIslandWindow : Window
             RightFillet = rightFillet,
             RootBorder = border,
             SlideTransform = slideTransform,
+            ScaleTransform = scaleTransform,
             ContentHost = contentHost,
             DismissTimer = dismissTimer
         };
@@ -630,25 +648,98 @@ public partial class DynamicIslandWindow : Window
         }
     }
 
+    private double GetLiquidSplitDurationMs() => _settings.LiquidSplitSpeed?.ToLowerInvariant() switch
+    {
+        "fast" => 280.0,
+        "slow" => 650.0,
+        _ => 450.0
+    };
+
+    private void EnsureMitosisLoopRunning()
+    {
+        if (_mitosisLoopActive) return;
+        _mitosisLoopActive = true;
+        CompositionTarget.Rendering += OnMitosisRendering;
+    }
+
+    private void StopMitosisLoop()
+    {
+        if (!_mitosisLoopActive) return;
+        _mitosisLoopActive = false;
+        CompositionTarget.Rendering -= OnMitosisRendering;
+        LiquidBridgeCanvas.Children.Clear();
+    }
+
     private void AnimateSlotSplitIn(SplitNotificationSlot slot)
     {
-        var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(220))
+        if (!_settings.EnableLiquidSplitAnimation)
         {
-            EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
-        };
-        slot.OuterContainer.BeginAnimation(OpacityProperty, fade);
+            slot.ScaleTransform.ScaleX = 1.0;
+            slot.ScaleTransform.ScaleY = 1.0;
+            var fade = new DoubleAnimation(0.0, 1.0, TimeSpan.FromMilliseconds(200))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut }
+            };
+            slot.OuterContainer.BeginAnimation(OpacityProperty, fade);
 
-        var slide = new DoubleAnimation(slot.IsLeftSide ? 24.0 : -24.0, 0.0, TimeSpan.FromMilliseconds(320))
-        {
-            EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.28 }
-        };
-        slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+            var slide = new DoubleAnimation(slot.IsLeftSide ? 20.0 : -20.0, 0.0, TimeSpan.FromMilliseconds(260))
+            {
+                EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 }
+            };
+            slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, slide);
+            return;
+        }
+
+        // Clear any leftover WPF storyboard animations so 60fps physics owns the transforms cleanly
+        slot.OuterContainer.BeginAnimation(OpacityProperty, null);
+        slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+
+        double travel = slot.IsLeftSide ? 36.0 : -36.0;
+        slot.IsClosing = false;
+        slot.IsAnimatingMitosis = true;
+        slot.AnimStartTicks = Stopwatch.GetTimestamp();
+        slot.AnimDurationMs = GetLiquidSplitDurationMs();
+        slot.StartOffsetX = travel;
+
+        slot.SlideTransform.X = travel;
+        slot.ScaleTransform.ScaleX = 0.62;
+        slot.ScaleTransform.ScaleY = 0.68;
+        slot.OuterContainer.Opacity = 0.90;
+
+        EnsureMitosisLoopRunning();
     }
 
     private void RemoveSplitSlot(SplitNotificationSlot slot, bool drainQueue)
     {
         slot.DismissTimer.Stop();
         slot.PeekTimer?.Stop();
+
+        if (!_settings.EnableLiquidSplitAnimation || slot.IsClosing || slot.IsHovered)
+        {
+            FinalizeRemoveSplitSlot(slot, drainQueue);
+            return;
+        }
+
+        // Reverse liquid mitosis: pull back, re-form viscous bridge, absorb into parent
+        slot.IsClosing = true;
+        slot.DrainQueueOnClose = drainQueue;
+        slot.OuterContainer.IsHitTestVisible = false;
+        slot.OuterContainer.BeginAnimation(OpacityProperty, null);
+        slot.SlideTransform.BeginAnimation(TranslateTransform.XProperty, null);
+
+        slot.IsAnimatingMitosis = true;
+        slot.AnimStartTicks = Stopwatch.GetTimestamp();
+        slot.AnimDurationMs = GetLiquidSplitDurationMs() * 0.78;
+        slot.StartOffsetX = slot.IsLeftSide ? 36.0 : -36.0;
+
+        EnsureMitosisLoopRunning();
+    }
+
+    private void FinalizeRemoveSplitSlot(SplitNotificationSlot slot, bool drainQueue)
+    {
+        slot.DismissTimer.Stop();
+        slot.PeekTimer?.Stop();
+        slot.IsAnimatingMitosis = false;
         _splitSlots.Remove(slot);
         LeftSplitHost.Children.Remove(slot.OuterContainer);
         RightSplitHost.Children.Remove(slot.OuterContainer);
@@ -665,6 +756,224 @@ public partial class DynamicIslandWindow : Window
         ScheduleReposition();
         UpdateVisibilityState();
         UpdateAlbumSpinState();
+    }
+
+    private void OnMitosisRendering(object? sender, EventArgs e)
+    {
+        LiquidBridgeCanvas.Children.Clear();
+        long now = Stopwatch.GetTimestamp();
+        double ticksPerMs = Stopwatch.Frequency / 1000.0;
+        bool anyActive = false;
+
+        foreach (var slot in _splitSlots.ToList())
+        {
+            if (!slot.IsAnimatingMitosis) continue;
+
+            double elapsedMs = (now - slot.AnimStartTicks) / ticksPerMs;
+            double p = Math.Clamp(elapsedMs / Math.Max(1.0, slot.AnimDurationMs), 0.0, 1.0);
+
+            if (!slot.IsClosing)
+            {
+                // Phase 1: Viscous extrusion + stretch -> snap -> jelly spring recoil
+                double ease = 1.0 - Math.Pow(1.0 - p, 3.0);
+                double overshoot = p > 0.55
+                    ? Math.Sin((p - 0.55) / 0.45 * Math.PI) * 3.2 * (1.0 - p)
+                    : 0.0;
+                double x = slot.StartOffsetX * (1.0 - ease) + (slot.IsLeftSide ? -overshoot : overshoot);
+
+                double sx, sy;
+                if (p < 0.56)
+                {
+                    double u = p / 0.56;
+                    double stretch = Math.Sin(u * Math.PI * 0.85);
+                    sx = 0.65 + 0.35 * u + 0.16 * stretch;
+                    sy = 0.72 + 0.28 * u - 0.12 * stretch;
+                }
+                else
+                {
+                    double u = (p - 0.56) / 0.44;
+                    double wobble = Math.Exp(-4.0 * u) * Math.Cos(u * Math.PI * 2.5) * 0.13;
+                    sx = 1.0 + wobble;
+                    sy = 1.0 - wobble * 0.82;
+                }
+
+                slot.SlideTransform.X = x;
+                slot.ScaleTransform.ScaleX = sx;
+                slot.ScaleTransform.ScaleY = sy;
+                slot.OuterContainer.Opacity = Math.Min(1.0, 0.78 + p * 0.55);
+
+                if (p < 0.68)
+                {
+                    var parentEl = FindMitosisParentElement(slot);
+                    if (parentEl is not null)
+                        DrawLiquidBridge(parentEl, slot.RootBorder, slot.IsLeftSide);
+                }
+
+                if (p >= 1.0)
+                {
+                    slot.SlideTransform.X = 0.0;
+                    slot.ScaleTransform.ScaleX = 1.0;
+                    slot.ScaleTransform.ScaleY = 1.0;
+                    slot.OuterContainer.Opacity = 1.0;
+                    slot.IsAnimatingMitosis = false;
+                }
+                else
+                {
+                    anyActive = true;
+                }
+            }
+            else
+            {
+                // Reverse absorption: pull back -> re-bridge -> shrink & melt into parent
+                double easeIn = p * p * (2.2 - 1.2 * p);
+                double x = slot.StartOffsetX * easeIn;
+
+                double sx, sy;
+                if (p < 0.58)
+                {
+                    double u = p / 0.58;
+                    double pull = Math.Sin(u * Math.PI);
+                    sx = 1.0 + 0.16 * pull;
+                    sy = 1.0 - 0.12 * pull;
+                }
+                else
+                {
+                    double u = (p - 0.58) / 0.42;
+                    double shrink = 1.0 - 0.45 * u;
+                    sx = shrink;
+                    sy = shrink * 0.92;
+                }
+
+                slot.SlideTransform.X = x;
+                slot.ScaleTransform.ScaleX = sx;
+                slot.ScaleTransform.ScaleY = sy;
+                slot.OuterContainer.Opacity = p < 0.62 ? 1.0 : Math.Max(0.0, 1.0 - (p - 0.62) / 0.38);
+
+                if (p > 0.14 && p < 0.90)
+                {
+                    var parentEl = FindMitosisParentElement(slot);
+                    if (parentEl is not null)
+                        DrawLiquidBridge(parentEl, slot.RootBorder, slot.IsLeftSide);
+                }
+
+                if (p >= 1.0)
+                {
+                    FinalizeRemoveSplitSlot(slot, slot.DrainQueueOnClose);
+                }
+                else
+                {
+                    anyActive = true;
+                }
+            }
+        }
+
+        if (!anyActive)
+        {
+            StopMitosisLoop();
+        }
+    }
+
+    private FrameworkElement? FindMitosisParentElement(SplitNotificationSlot slot)
+    {
+        if (slot.IsLeftSide)
+        {
+            int idx = LeftSplitHost.Children.IndexOf(slot.OuterContainer);
+            if (idx >= 0 && idx + 1 < LeftSplitHost.Children.Count)
+            {
+                var neighbor = _splitSlots.FirstOrDefault(s => ReferenceEquals(s.OuterContainer, LeftSplitHost.Children[idx + 1]));
+                if (neighbor is not null) return neighbor.RootBorder;
+            }
+            return MainIslandGroup.Visibility == Visibility.Visible ? Capsule : null;
+        }
+        else
+        {
+            int idx = RightSplitHost.Children.IndexOf(slot.OuterContainer);
+            if (idx > 0)
+            {
+                var neighbor = _splitSlots.FirstOrDefault(s => ReferenceEquals(s.OuterContainer, RightSplitHost.Children[idx - 1]));
+                if (neighbor is not null) return neighbor.RootBorder;
+            }
+            return MainIslandGroup.Visibility == Visibility.Visible ? Capsule : null;
+        }
+    }
+
+    private void DrawLiquidBridge(FrameworkElement parentEl, FrameworkElement childEl, bool childOnLeft)
+    {
+        if (parentEl.ActualWidth <= 0 || parentEl.ActualHeight <= 0 ||
+            childEl.ActualWidth <= 0 || childEl.ActualHeight <= 0)
+            return;
+
+        try
+        {
+            var pOrigin = parentEl.TransformToVisual(DropRoot).Transform(new System.Windows.Point(0, 0));
+            var pEnd = parentEl.TransformToVisual(DropRoot).Transform(new System.Windows.Point(parentEl.ActualWidth, parentEl.ActualHeight));
+            var cOrigin = childEl.TransformToVisual(DropRoot).Transform(new System.Windows.Point(0, 0));
+            var cEnd = childEl.TransformToVisual(DropRoot).Transform(new System.Windows.Point(childEl.ActualWidth, childEl.ActualHeight));
+
+            double px1 = Math.Min(pOrigin.X, pEnd.X), px2 = Math.Max(pOrigin.X, pEnd.X);
+            double py1 = Math.Min(pOrigin.Y, pEnd.Y), py2 = Math.Max(pOrigin.Y, pEnd.Y);
+            double cx1 = Math.Min(cOrigin.X, cEnd.X), cx2 = Math.Max(cOrigin.X, cEnd.X);
+            double cy1 = Math.Min(cOrigin.Y, cEnd.Y), cy2 = Math.Max(cOrigin.Y, cEnd.Y);
+
+            double gap = childOnLeft ? (px1 - cx2) : (cx1 - px2);
+            const double maxBridgeGap = 18.0;
+            if (gap > maxBridgeGap || gap < -26.0) return;
+
+            double t = Math.Clamp((gap + 8.0) / (maxBridgeGap + 8.0), 0.0, 1.0);
+            double inset = 8.0 * (1.0 - 0.35 * t);
+
+            double xA, xB;
+            if (childOnLeft)
+            {
+                xA = cx2 - inset;
+                xB = px1 + inset;
+            }
+            else
+            {
+                xA = px2 - inset;
+                xB = cx1 + inset;
+            }
+
+            if (xB <= xA + 1.0) return;
+            double xMid = (xA + xB) * 0.5;
+
+            var fig = new PathFigure { IsClosed = true, IsFilled = true };
+            if (_settings.IslandTopDropMode)
+            {
+                // Flush top ceiling + viscous concave liquid neck along bottom
+                double h = Math.Min(py2 - py1, cy2 - cy1);
+                double hEnd = h * (0.94 - 0.22 * t);
+                double hMid = Math.Max(0.5, h * Math.Pow(1.0 - t, 1.55));
+                fig.StartPoint = new System.Windows.Point(xA, 0);
+                fig.Segments.Add(new LineSegment(new System.Windows.Point(xB, 0), false));
+                fig.Segments.Add(new LineSegment(new System.Windows.Point(xB, hEnd), false));
+                fig.Segments.Add(new QuadraticBezierSegment(new System.Windows.Point(xMid, hMid), new System.Windows.Point(xA, hEnd), false));
+            }
+            else
+            {
+                // Symmetrical floating waterdrop / cell mitosis concave neck
+                double cy = (Math.Max(py1, cy1) + Math.Min(py2, cy2)) * 0.5;
+                double r = Math.Min(py2 - py1, cy2 - cy1) * 0.5;
+                double hEnd = r * (0.92 - 0.30 * t);
+                double hMid = Math.Max(0.4, r * Math.Pow(1.0 - t, 1.65));
+
+                fig.StartPoint = new System.Windows.Point(xA, cy - hEnd);
+                fig.Segments.Add(new QuadraticBezierSegment(new System.Windows.Point(xMid, cy - hMid), new System.Windows.Point(xB, cy - hEnd), false));
+                fig.Segments.Add(new LineSegment(new System.Windows.Point(xB, cy + hEnd), false));
+                fig.Segments.Add(new QuadraticBezierSegment(new System.Windows.Point(xMid, cy + hMid), new System.Windows.Point(xA, cy + hEnd), false));
+            }
+
+            var geom = new PathGeometry([fig]);
+            geom.Freeze();
+            var path = new System.Windows.Shapes.Path
+            {
+                Fill = _currentBgBrush,
+                Data = geom,
+                IsHitTestVisible = false
+            };
+            LiquidBridgeCanvas.Children.Add(path);
+        }
+        catch { }
     }
 
     private void RefreshAllSplitSlots()
@@ -1187,7 +1496,7 @@ public partial class DynamicIslandWindow : Window
         }
         else
         {
-            bool hideByPause = !_isCtrlHeld && _settings.IslandLocked && _settings.IslandHideWhenPaused && !_isPlaying;
+            bool hideByPause = _settings.IslandLocked && _settings.IslandHideWhenPaused && !_isPlaying;
             bool hideByHover = !_isCtrlHeld && _settings.IslandLocked && _settings.IslandHideOnHover && _isCursorOver;
             shouldHide = hideByPause || hideByHover;
         }

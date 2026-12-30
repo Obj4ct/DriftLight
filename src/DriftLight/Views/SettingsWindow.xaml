@@ -310,11 +310,53 @@
                                             Click="PreviewNotification_Click"/>
                                     <Button x:Name="BtnNotifPermission"
                                             Grid.Column="2"
-                                            Content="权限设置"
+                                            Content="重新检测"
                                             Style="{StaticResource FlatBtn}"
                                             Margin="6,0,0,0"
                                             Click="NotifPermission_Click"/>
                                 </Grid>
+
+                                <!-- Troubleshooting Guidance Banner (auto-shown when listener is not active) -->
+                                <Border x:Name="NotifGuidancePanel"
+                                        Background="#1AE8A838"
+                                        BorderBrush="#44E8A838"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="12,10"
+                                        Margin="0,8,0,2"
+                                        Visibility="Collapsed">
+                                    <StackPanel>
+                                        <TextBlock Text="⚠ 通知胶囊无法弹出？排查与引导"
+                                                   FontSize="12.5"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="#FFF2C265"
+                                                   Margin="0,0,0,4"/>
+                                        <TextBlock x:Name="TxtNotifGuidance"
+                                                   FontSize="11.5"
+                                                   Foreground="#DCEEEEEE"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="18"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                            <Button Content="通知隐私权限"
+                                                    Style="{StaticResource FlatBtn}"
+                                                    Padding="10,4"
+                                                    FontSize="11.5"
+                                                    Margin="0,0,6,0"
+                                                    Click="OpenPrivacyNotif_Click"/>
+                                            <Button Content="系统通知设置"
+                                                    Style="{StaticResource FlatBtn}"
+                                                    Padding="10,4"
+                                                    FontSize="11.5"
+                                                    Margin="0,0,6,0"
+                                                    Click="OpenSystemNotif_Click"/>
+                                            <Button Content="查看运行日志"
+                                                    Style="{StaticResource FlatBtn}"
+                                                    Padding="10,4"
+                                                    FontSize="11.5"
+                                                    Click="OpenErrorLog_Click"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                             </StackPanel>
                         </Border>
 
@@ -357,6 +399,21 @@
                                         <ComboBoxItem Content="歌词胶囊右侧（不遮挡歌词）" Tag="Right"/>
                                         <ComboBoxItem Content="歌词胶囊左侧（不遮挡歌词）" Tag="Left"/>
                                         <ComboBoxItem Content="左右对称分裂（两侧交替弹出）" Tag="Both"/>
+                                    </ComboBox>
+                                </Grid>
+
+                                <CheckBox x:Name="ChkLiquidSplit" Content="启用液态雨滴 / 细胞分裂动效（拉丝水桥 + 果冻回弹 + 融化收回）" Checked="OnSettingChanged" Unchecked="OnSettingChanged"/>
+
+                                <Grid Margin="0,2,0,8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="110"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="液态分裂节奏" Style="{StaticResource RowLabel}"/>
+                                    <ComboBox x:Name="CmbLiquidSplitSpeed" Grid.Column="1" SelectionChanged="OnComboChanged">
+                                        <ComboBoxItem Content="苹果丝滑果冻（约 450ms，推荐）" Tag="Smooth"/>
+                                        <ComboBoxItem Content="轻快干脆（约 280ms）" Tag="Fast"/>
+                                        <ComboBoxItem Content="柔和慢速液态（约 650ms）" Tag="Slow"/>
                                     </ComboBox>
                                 </Grid>
 

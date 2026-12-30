@@ -34,6 +34,7 @@ public sealed class NotificationService : IDisposable
     public event Action? StatusChanged;
     public bool IsListening { get; private set; }
     public string StatusText { get; private set; } = "未初始化";
+    public string GuidanceText { get; private set; } = string.Empty;
 
     public async Task InitializeAsync(bool suppressBanners)
     {
@@ -53,7 +54,12 @@ public sealed class NotificationService : IDisposable
                 IsListening = false;
                 StatusText = access == UserNotificationListenerAccessStatus.Denied
                     ? "未授权：请在系统设置中开启通知访问权限"
-                    : "等待授权：点击右侧按钮请求通知访问权限";
+                    : "等待授权：请授予应用访问 Windows 通知的权限";
+                GuidanceText =
+                    "排查步骤：\n" +
+                    "1. 点击下方「通知隐私权限」，开启「通知访问权限」和「允许应用访问通知」。\n" +
+                    "2. 点击「系统通知设置」，确认 Windows 通知总开关及目标应用的通知已开启，且未开启勿扰模式。\n" +
+                    "3. 设置完成后点击「重新检测连接」即可生效。";
                 StatusChanged?.Invoke();
                 return;
             }
@@ -65,13 +71,33 @@ public sealed class NotificationService : IDisposable
             _listener.NotificationChanged += OnNotificationChanged;
             IsListening = true;
             StatusText = "已连接 Windows 系统通知";
+            GuidanceText = string.Empty;
             StatusChanged?.Invoke();
         }
         catch (Exception ex)
         {
             LogError($"NotificationService init failed: {ex.GetType().Name} (0x{ex.HResult:X8}) {ex.Message}");
             IsListening = false;
-            StatusText = "监听初始化失败（请检查 Windows 通知权限）";
+            if (ex.HResult == unchecked((int)0x80070490))
+            {
+                StatusText = "系统限制：独立便携版缺少 Windows 应用包身份 (0x80070490)";
+                GuidanceText =
+                    "为什么系统通知没有弹出？\n" +
+                    "• Windows 10/11 要求调用 UserNotificationListener 必须具备应用包身份（MSIX / 稀疏包），当前直接运行便携 .exe 会返回 0x80070490。\n" +
+                    "• 排查与解决建议：\n" +
+                    "  1. 确认已勾选上方「启用全局系统通知灵动岛」与外观页的「启用灵动岛窗口」。\n" +
+                    "  2. 点击下方「通知隐私权限」与「系统通知设置」，确认系统通知总开关已开启且未处于勿扰模式。\n" +
+                    "  3. 可点击「预览通知效果」验证灵动岛本身是否正常显示，或点击「查看日志」排查详细错误码。";
+            }
+            else
+            {
+                StatusText = $"监听初始化失败 (0x{ex.HResult:X8})";
+                GuidanceText =
+                    "排查步骤：\n" +
+                    "1. 点击下方「通知隐私权限」，确认已开启「通知访问权限」。\n" +
+                    "2. 点击「系统通知设置」，检查 Windows 通知总开关是否开启、是否开启了专注助手/勿扰模式。\n" +
+                    "3. 点击「重新检测连接」重试，或点击「查看日志」查看详细原因。";
+            }
             StatusChanged?.Invoke();
         }
     }
@@ -83,6 +109,38 @@ public sealed class NotificationService : IDisposable
             Process.Start(new ProcessStartInfo
             {
                 FileName = "ms-settings:privacy-notifications",
+                UseShellExecute = true
+            });
+        }
+        catch { }
+    }
+
+    public static void OpenGeneralNotificationSettings()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = "ms-settings:notifications",
+                UseShellExecute = true
+            });
+        }
+        catch { }
+    }
+
+    public static void OpenErrorLog()
+    {
+        try
+        {
+            var dir = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "DriftLight");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, "error.log");
+            if (!File.Exists(path)) File.WriteAllText(path, string.Empty);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = path,
                 UseShellExecute = true
             });
         }

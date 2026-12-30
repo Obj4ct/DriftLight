@@ -27,12 +27,22 @@ public partial class SettingsWindow : Window
         TxtOffsetLabel.Text = text;
     }
 
-    public void UpdateNotificationStatus(string statusText, bool isListening)
+    public void UpdateNotificationStatus(string statusText, bool isListening, string? guidanceText = null)
     {
         TxtNotifStatus.Text = statusText;
         TxtNotifStatus.Foreground = isListening
             ? new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x1D, 0xB9, 0x54))
             : new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xE8, 0xA8, 0x38));
+
+        if (!isListening && !string.IsNullOrWhiteSpace(guidanceText))
+        {
+            TxtNotifGuidance.Text = guidanceText;
+            NotifGuidancePanel.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            NotifGuidancePanel.Visibility = Visibility.Collapsed;
+        }
     }
 
     public void LoadValues()
@@ -45,6 +55,8 @@ public partial class SettingsWindow : Window
             SelectComboTag(CmbNotifStyle, _settings.NotificationStyle);
             SelectComboTag(CmbNotifSplitStyle, _settings.NotificationSplitStyle);
             SelectComboTag(CmbNotifSide, _settings.NotificationSide);
+            ChkLiquidSplit.IsChecked = _settings.EnableLiquidSplitAnimation;
+            SelectComboTag(CmbLiquidSplitSpeed, _settings.LiquidSplitSpeed);
             SldMaxSplitNotifs.Value = Math.Clamp(_settings.MaxSplitNotifications, SldMaxSplitNotifs.Minimum, SldMaxSplitNotifs.Maximum);
             SldNotifDuration.Value = Math.Clamp(_settings.NotificationDurationSeconds, SldNotifDuration.Minimum, SldNotifDuration.Maximum);
             ChkGroupByApp.IsChecked = _settings.GroupNotificationsByApp;
@@ -127,6 +139,8 @@ public partial class SettingsWindow : Window
         _settings.NotificationStyle = GetSelectedComboTag(CmbNotifStyle, "HoverExpand");
         _settings.NotificationSplitStyle = GetSelectedComboTag(CmbNotifSplitStyle, "Bubble");
         _settings.NotificationSide = GetSelectedComboTag(CmbNotifSide, "Right");
+        _settings.EnableLiquidSplitAnimation = ChkLiquidSplit.IsChecked == true;
+        _settings.LiquidSplitSpeed = GetSelectedComboTag(CmbLiquidSplitSpeed, "Smooth");
         _settings.MaxSplitNotifications = (int)Math.Round(SldMaxSplitNotifs.Value);
         _settings.NotificationDurationSeconds = Math.Round(SldNotifDuration.Value, 1);
         _settings.GroupNotificationsByApp = ChkGroupByApp.IsChecked == true;
@@ -230,6 +244,8 @@ public partial class SettingsWindow : Window
         _settings.NotificationStyle = defaults.NotificationStyle;
         _settings.NotificationSplitStyle = defaults.NotificationSplitStyle;
         _settings.NotificationSide = defaults.NotificationSide;
+        _settings.EnableLiquidSplitAnimation = defaults.EnableLiquidSplitAnimation;
+        _settings.LiquidSplitSpeed = defaults.LiquidSplitSpeed;
         _settings.MaxSplitNotifications = defaults.MaxSplitNotifications;
         _settings.GroupNotificationsByApp = defaults.GroupNotificationsByApp;
         _settings.NotificationPersistent = defaults.NotificationPersistent;
@@ -270,6 +286,12 @@ public partial class SettingsWindow : Window
     private void PreviewNotification_Click(object sender, RoutedEventArgs e) => PreviewNotificationRequested?.Invoke();
 
     private void NotifPermission_Click(object sender, RoutedEventArgs e) => NotificationPermissionRequested?.Invoke();
+
+    private void OpenPrivacyNotif_Click(object sender, RoutedEventArgs e) => DriftLight.Services.NotificationService.OpenSystemNotificationSettings();
+
+    private void OpenSystemNotif_Click(object sender, RoutedEventArgs e) => DriftLight.Services.NotificationService.OpenGeneralNotificationSettings();
+
+    private void OpenErrorLog_Click(object sender, RoutedEventArgs e) => DriftLight.Services.NotificationService.OpenErrorLog();
 
     private void OffsetMinus500_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(-500);
     private void OffsetMinus100_Click(object sender, RoutedEventArgs e) => OffsetDeltaRequested?.Invoke(-100);
